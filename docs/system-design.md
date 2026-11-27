@@ -48,7 +48,7 @@ flowchart LR
 |---|---|---|
 | `apps/api` | Input validation, status codes, seed | `core`, `queue`, `database`, `contracts` |
 | `apps/worker` | Job handling, reconciler loop | `core`, `queue`, `database`, `extraction` |
-| `apps/web` | Review UI | `contracts` |
+| `apps/web` | Review UI | `contracts`, `extraction` (only the quote matcher) |
 | `packages/core` | Every state change and read model | `database`, `extraction`, `contracts` |
 | `packages/extraction` | PDF text, LLM adapter, evidence and carry-over rules | `contracts` |
 | `packages/database` | Prisma schema, migrations, client | |
@@ -113,10 +113,15 @@ is kept only if both hold:
 
 1. **The quote occurs in that text.** Runs of whitespace are interchangeable, because PDF line
    wrapping is layout. Every other character, including case, must match. The stored quote is the
-   exact slice of the parsed text.
-2. **The quote supports the value.** Dates, money, numbers and percentages are compared by meaning;
-   strings must appear as whole words, ignoring case. Ambiguous dates such as `03/04/2025` are
-   rejected.
+   exact slice of the parsed text. A match that starts or ends inside a word or an amount does not
+   count, nor does one that drops a following magnitude word: `$5` is not in `$5,230`, and `$1.2` is
+   not in `$1.2 billion`.
+2. **The value is written in the quote,** under the same matching rules, so added words, another
+   currency or unit, and rewritten forms become gaps. It must also read as the field's type:
+   ambiguous dates such as `03/04/2025` are rejected.
+
+A match that stops at a real word boundary can still be incomplete: `Dana` from `Dana Okafor`, or
+`$500` from the accounting negative `($500)`. The reviewer is the check for that.
 
 ### Unchanged evidence
 
@@ -130,9 +135,23 @@ whitespace are ignored.
 | `$100` moves from `Deposit:` to `Fee:` | Changed |
 | Quote repeats, and one side has a single context | That context must exist on the other side |
 | Quote repeats on both sides | All contexts must match |
-| Either side is a gap | Never carried |
+| A line holds only an amount or date | The line above, usually its label, is part of the context |
+| Either side is a gap | Never carried. A gap that stays a gap is marked `unchanged`, not `changed` |
 
-Sentence and line detection (`segments.ts`) are heuristics for simple one-column text.
+Sentence and line detection (`segments.ts`) are heuristics for simple one-column text. A wrong join
+costs an extra review but a wrong split can hide a change, so doubtful cases are joined: a period
+after a known abbreviation does not end a sentence. Known limits: a text label on its own line above
+a text value is not linked to it, the abbreviation list is English and not complete, and wrapped
+lines shorter than 45 characters may be flagged although only their layout changed.
+
+Two cases can keep a review although the meaning may have changed:
+
+- **Context stops at the line or sentence.** If the heading above `Rent: $100` changes from
+  `UNIT A` to `UNIT B`, the review is carried.
+- **A quote too short to say which occurrence it means.** The document has `Rent: $100` and
+  `Deposit: $100`, the model quotes only `$100`, and the rent line is removed. If the model still
+  returns `$100`, it matches the deposit line and the review is carried. The prompt asks for the
+  whole line or sentence, which makes this less likely but does not prevent it.
 
 ## API
 
@@ -148,7 +167,13 @@ Sentence and line detection (`segments.ts`) are heuristics for simple one-column
 | `POST /documents/:id/versions/:n/withdraw` | `200`, also when repeated | `404`, `409` |
 | `POST /values/:id/review` | `201` | `400`, `404`, `409`, `422` |
 
-Review body: `{ action: "approve" | "correct", correctedValue?, note?, expectedLatestReviewId }`.
+Review body: `{ action: "approve" | "correct", correctedValue?, note?, expectedLatestReviewId? }`.
+`expectedLatestReviewId` is the review the caller last saw, or `null` for none; a mismatch is
+`409 STALE_REVIEW`. The UI always sends it. Without it there is no stale check, so the latest
+request wins, but repeating the latest review adds nothing.
+
+Each value carries `previous` (the one it was compared with) and, while pending, `lastReviewed`:
+the nearest earlier value someone reviewed, even if unreviewed versions came in between.
 
 In progress counts, `pending`, `approved`, `corrected` and `carriedOver` do not overlap and add up
 to `total`. `gaps` overlaps them.

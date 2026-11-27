@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "biome.json"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -13,6 +14,10 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "@document-review/extraction#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/fixtures/**"]
     },
     "test:integration": {
       "dependsOn": ["^build"],

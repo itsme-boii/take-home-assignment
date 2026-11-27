@@ -7,7 +7,14 @@ export interface Segment extends Span {
 
 const LABEL_LINE = /^[A-Z][^.:]{0,40}:(\s|$)/;
 const HEADING_LINE = /^[^a-z]+$/;
-const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z0-9"(“$])/g;
+/** A period after one of these, or after a single capital, rarely ends a sentence. */
+const ABBREVIATION = String.raw`\b(?:[Aa]pprox|[Nn]o|[Ii]nc|[Ll]td|[Cc]o|[Cc]orp|[Ss]te|[Ss]t|[Aa]ve|[Bb]lvd|[Mm]r|[Mm]rs|[Mm]s|[Dd]r|[Vv]s|[Ee]tc|[Ee]st|[Mm]in|[Mm]ax|e\.g|i\.e|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|[A-Z])\.`;
+const ABBREVIATION_END = new RegExp(`${ABBREVIATION}$`);
+/** A digit or currency sign does not open a sentence here: it more likely continues one. */
+const SENTENCE_BREAK = new RegExp(`(?<=[.!?])(?<!${ABBREVIATION})\\s+(?=[A-Z"(“])`, "g");
+/** A line holding only an amount, number or date. Its label is on the line above. */
+const BARE_VALUE =
+  /^(?:(?:[A-Z]{3}\s?)?[($€£¥+-]*\s?\d[\d,./-]*\s?(?:%|[A-Z]{3})?\)?|[A-Z][a-z]+\.? \d{1,2}, \d{4})[.,;]?$/;
 const MINIMUM_WRAPPED_LENGTH = 45;
 
 /**
@@ -32,14 +39,22 @@ export function segmentText(text: string): Segment[] {
   return segments;
 }
 
-/** Heuristic for a soft wrap. A wrong join only widens a context, which costs an extra review. */
+/**
+ * Heuristic for a soft wrap. The two mistakes are not equal: a wrong join only widens a context,
+ * which costs an extra review, while a wrong split can hide a change. Doubtful cases are joined.
+ */
 function continuesOnto(line: string, next: string): boolean {
   if (!line.trim() || !next.trim()) return false;
-  if (/[.!?:]$/.test(line) || LABEL_LINE.test(next)) return false;
+  if (BARE_VALUE.test(next.trim()) && !/[.!?]$/.test(line)) return true;
+  if (LABEL_LINE.test(next)) return false;
+  if (ABBREVIATION_END.test(line)) return true;
+  if (/[.!?:]$/.test(line)) return false;
   if (/^[a-z]/.test(next)) return true;
+  // Neighbouring lines that both end in a number are table rows, not wrapped prose.
+  const endsInNumber = /[\d%]$/.test(line) && !/[\d%]$/.test(next);
   return (
     line.length >= MINIMUM_WRAPPED_LENGTH &&
-    /[A-Za-z,)’'"]$/.test(line) &&
+    (endsInNumber || /[A-Za-z,)’'"]$/.test(line)) &&
     !LABEL_LINE.test(line) &&
     !HEADING_LINE.test(next)
   );

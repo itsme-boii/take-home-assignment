@@ -40,10 +40,23 @@ export function usePolling<T>(load: () => Promise<T>, isBusy: (data: T) => boole
 
   // A failed load keeps polling, so the page recovers by itself after an API restart.
   const polling = Boolean(error) || (data !== undefined && isBusy(data));
+  // Each poll waits for the one before. A fixed interval would start a new request over a slow one,
+  // and since only the newest response counts, a slow server would never update the page.
   useEffect(() => {
     if (!polling) return;
-    const timer = setInterval(refresh, INTERVAL_MS);
-    return () => clearInterval(timer);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      timer = setTimeout(async () => {
+        await refresh();
+        if (!stopped) schedule();
+      }, INTERVAL_MS);
+    };
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [polling, refresh]);
 
   return { data, error, refresh };

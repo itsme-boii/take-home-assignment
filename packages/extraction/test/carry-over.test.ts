@@ -93,6 +93,37 @@ describe("context", () => {
     expect(unchanged("total_amount", pair, pair, [sentence, moved])).toBe(true);
   });
 
+  it.each([
+    [
+      "a change after a line that ends in a number",
+      "$2,350",
+      "The Tenant shall pay rent to the Landlord of $2,350\nUSD for each month of the term.",
+      "The Tenant shall pay rent to the Landlord of $2,350\nUSD for each week of the term.",
+    ],
+    [
+      "a change before an abbreviation",
+      "$500",
+      "The deposit is refundable up to approx. $500 in total.",
+      "The deposit is forfeited beyond approx. $500 in total.",
+    ],
+    [
+      "a change before an abbreviation that ends a line",
+      "$500",
+      "The deposit is refundable up to approx.\n$500 in total.",
+      "The deposit is forfeited beyond approx.\n$500 in total.",
+    ],
+    ["a new label on the line above", "$100", "Security Deposit\n$100", "Late Fee\n$100"],
+    ["a new label ending in a colon", "$100", "Security Deposit:\n$100", "Late Fee:\n$100"],
+  ])("detects %s", (_name, value, before, after) => {
+    const pair: Pair = [value, value];
+    expect(unchanged("total_amount", pair, pair, [before, after])).toBe(false);
+  });
+
+  it("keeps table rows separate, so editing one row leaves the others alone", () => {
+    const contents = segmentText(v1).map((segment) => segment.content);
+    expect(contents).toContain("Standing desk, model SD-400 4 $589.00 $2,356.00");
+  });
+
   it("flags both fields that share an edited sentence", () => {
     const edited = report.replace("3.8%", "4.1%");
     const pair: Pair = ["$1,985", "reached $1,985 per month"];

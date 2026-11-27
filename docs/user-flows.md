@@ -43,7 +43,8 @@ not-found counts. Order: failed or waiting for review, then being read, then don
 1. `GET /documents` → `listDocuments`.
 2. Progress comes from each document's latest extracted version in use. If that is older than the
    current version, the row says which version it counts.
-3. The page polls every 2 s only while something is waiting or reading (`usePolling.ts`).
+3. The page polls only while something is waiting or reading, 2 s after the previous request
+   finishes (`usePolling.ts`).
 
 ## 2. Upload a document
 
@@ -94,7 +95,7 @@ available for review.
 
 1. The page loads `GET /documents/:id` and `/versions`, then the version to show: the one chosen,
    otherwise the reviewable one, otherwise the current one.
-2. While the current version is busy it reloads every 2 s, and also on tab focus.
+2. While the current version is busy it reloads 2 s after each response, and also on tab focus.
 3. A failed load keeps polling, so the page recovers after an API restart.
 
 Polling was chosen over streaming: work takes seconds and changes are rare. An idle tab sees other
@@ -113,7 +114,7 @@ Reviews are append-only.
 
 **Flow trace**
 
-1. `POST /values/:id/review` with `expectedLatestReviewId`.
+1. `POST /values/:id/review`; the UI includes `expectedLatestReviewId`.
 2. Lock the document.
 3. Check the value is on the review head, nobody reviewed it since the screen loaded, and a gap is
    not being approved.
@@ -138,18 +139,21 @@ approve a gap.
 
 **Flow trace**
 
-1. The model returns no value, or its quote is missing from the text, or does not support the value.
+1. The model returns no value, its quote is missing from the text, or the value is not written in the
+   quote or is not of the field's type.
 2. The field is stored as a gap.
 3. **Save value** records a correction; the original stays **Not found**.
 
-A gap has no evidence, so it is never carried over, even with a correction.
+A gap has no evidence, so it is never carried over, even with a correction. If it is still missing
+in the next version it is not marked changed, and the earlier correction is shown as the last review.
 
 ## 6. Upload a revision
 
 **Summary:** only what changed comes back for review.
 
 **What it does:** reviews on unchanged evidence are **carried over**. Changed values return to **To
-review** with the previous value, quote and review.
+review** with the previous value, quote and review. A value still waiting also shows the last one
+that was reviewed, so an unreviewed version in between does not hide it.
 
 **How it is built:** `uploadVersion`, then `commitValues` using `isEvidenceUnchanged`.
 

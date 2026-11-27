@@ -5,6 +5,8 @@ describe("normalizeValue", () => {
   it.each([
     ["money", "$2,350.00", "2350"],
     ["percent", "4.2 percent", "4.2"],
+    ["money", "$1.2 billion", "1200000000"],
+    ["money", "$1.2M", "1200000"],
     ["number", "twenty-four (24)", "24"],
     ["date", "March 1, 2025", "2025-03-01"],
     ["date", "1 Mar 2025", "2025-03-01"],

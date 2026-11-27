@@ -12,16 +12,19 @@ export type FailureCode =
 export type ReviewState = "pending" | "approved" | "corrected";
 export type ValueChange = "new" | "changed" | "unchanged";
 
+/** The review the caller last saw, or null for none. Left out, the stale-screen check is skipped. */
+const expectedLatestReviewId = z.string().nullable().optional();
+
 export const reviewRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("approve"),
-    expectedLatestReviewId: z.string().nullable(),
+    expectedLatestReviewId,
   }),
   z.object({
     action: z.literal("correct"),
     correctedValue: z.string().trim().min(1).max(2000),
     note: z.string().trim().max(2000).optional(),
-    expectedLatestReviewId: z.string().nullable(),
+    expectedLatestReviewId,
   }),
 ]);
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>;
@@ -68,6 +71,7 @@ export interface ExtractedValueView {
   change: ValueChange;
   review: Review | null;
   previous: PreviousValue | null;
+  lastReviewed: PreviousValue | null;
 }
 
 /** pending, approved, corrected and carriedOver are disjoint and add up to total; gaps overlaps them. */

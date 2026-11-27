@@ -20,12 +20,12 @@ documents or values**, enforced by database constraints as well as application c
 | Job delivered after completion | Skipped |
 | Late result from a replaced worker | Discarded |
 | Withdraw pressed repeatedly | `200`; `withdrawnAt` does not change |
-| Same review sent twice | One review; the second gets `409 STALE_REVIEW` |
+| Same review sent twice | One review. With `expectedLatestReviewId` the second gets `409 STALE_REVIEW`; without it, the existing review is returned |
 | Reconciler re-adds a run | Ignored while its job exists; otherwise the claim rules apply |
 | Seed run again | Documents already present are skipped |
 
-Reviews are protected, not replayed: a client that lost the first response sees a conflict and
-should reload.
+A client that sends `expectedLatestReviewId` and lost the first response sees a conflict and should
+reload. One that leaves it out can safely send the same review again.
 
 ## How it is built
 

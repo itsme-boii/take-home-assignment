@@ -9,7 +9,16 @@ import type {
 import type { Database } from "@document-review/database";
 import { notFound } from "./errors.js";
 import { findReviewHead, toApiType } from "./shared.js";
-import { toProgress, toValueView, toVersionSummary, valueInclude, versionSelect } from "./views.js";
+import {
+  type HistoryRow,
+  historyInclude,
+  toProgress,
+  toValueView,
+  toVersionSummary,
+  type ValueRow,
+  valueInclude,
+  versionSelect,
+} from "./views.js";
 
 const documentSelect = {
   id: true,
@@ -31,7 +40,8 @@ export async function listDocuments(db: Database): Promise<DocumentListItem[]> {
 
   return documents.map((document, index) => {
     const head = heads[index];
-    const values = rows.filter((row) => row.versionId === head?.id).map(toValueView);
+    // Only counted here, so the history behind pending values is not loaded.
+    const values = rows.filter((row) => row.versionId === head?.id).map((row) => toValueView(row));
     return {
       ...toDocumentSummary(document, head?.versionNumber ?? null),
       progress: toProgress(head?.versionNumber ?? null, values),
@@ -45,7 +55,7 @@ export async function getDocument(db: Database, documentId: string): Promise<Doc
   const current = currentOf(document.versions);
   return {
     ...toDocumentSummary(document, head?.versionNumber ?? null),
-    values: current?.status === "EXTRACTED" ? await valuesOf(db, current.id) : null,
+    values: current?.status === "EXTRACTED" ? await valuesOf(db, documentId, current.id) : null,
   };
 }
 
@@ -75,14 +85,17 @@ export async function getVersion(
     documentId,
     parsedText,
     reviewable: head?.id === version.id,
-    values: version.status === "EXTRACTED" ? await valuesOf(db, version.id) : null,
+    values: version.status === "EXTRACTED" ? await valuesOf(db, documentId, version.id) : null,
   };
 }
 
 export async function getProgress(db: Database, documentId: string): Promise<Progress> {
   await findDocument(db, documentId);
   const head = await findReviewHead(db, documentId);
-  return toProgress(head?.versionNumber ?? null, head ? await valuesOf(db, head.id) : []);
+  return toProgress(
+    head?.versionNumber ?? null,
+    head ? await valuesOf(db, documentId, head.id) : [],
+  );
 }
 
 type Versions = Awaited<ReturnType<typeof findDocument>>["versions"];
@@ -100,13 +113,40 @@ async function findDocument(db: Database, id: string) {
   return document;
 }
 
-async function valuesOf(db: Database, versionId: string) {
+async function valuesOf(db: Database, documentId: string, versionId: string) {
   const rows = await db.extractedValue.findMany({
     where: { versionId },
     include: valueInclude,
     orderBy: { position: "asc" },
   });
-  return rows.map(toValueView);
+  const findReviewed = await reviewedAncestors(db, documentId, rows);
+  return rows.map((row) => toValueView(row, findReviewed(row)));
+}
+
+/**
+ * For each pending value, follows its history back to the last one someone reviewed. Older values
+ * are loaded only when the immediately previous one has no review of its own.
+ */
+async function reviewedAncestors(db: Database, documentId: string, rows: ValueRow[]) {
+  const needsHistory = rows.some(
+    (row) => row.reviews.length === 0 && row.previousValue?.reviews.length === 0,
+  );
+  const history = needsHistory
+    ? await db.extractedValue.findMany({
+        where: { version: { documentId } },
+        include: historyInclude,
+      })
+    : [];
+  const byId = new Map(history.map((row) => [row.id, row]));
+
+  return (row: ValueRow): HistoryRow | undefined => {
+    if (row.reviews.length > 0) return undefined;
+    let ancestor: HistoryRow | undefined = row.previousValue ?? undefined;
+    while (ancestor && ancestor.reviews.length === 0) {
+      ancestor = ancestor.previousValueId ? byId.get(ancestor.previousValueId) : undefined;
+    }
+    return ancestor;
+  };
 }
 
 function toDocumentSummary(

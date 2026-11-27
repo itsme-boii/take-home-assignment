@@ -237,6 +237,9 @@ importers:
       '@document-review/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@document-review/extraction':
+        specifier: workspace:*
+        version: link:../../packages/extraction
       '@fontsource-variable/figtree':
         specifier: ^5.3.0
         version: 5.3.0

@@ -18,6 +18,23 @@ const MONTHS = [
 const MONTH = `(?:${MONTHS.map((month) => `${month.slice(0, 3)}(?:${month.slice(3)})?`).join("|")})\\.?`;
 const NUMBER = String.raw`-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
 
+/** Words may follow any number; letter suffixes such as "$1.2M" count only after a currency. */
+const AMOUNT = new RegExp(
+  `(${NUMBER})(?:\\s*(thousand|million|billion|trillion)\\b|(?<=[$€£]\\s?-?[\\d,.]+)(k|mm|m|bn|b)\\b)?`,
+  "gi",
+);
+const EXPONENTS: Record<string, number> = {
+  thousand: 3,
+  k: 3,
+  million: 6,
+  mm: 6,
+  m: 6,
+  billion: 9,
+  bn: 9,
+  b: 9,
+  trillion: 12,
+};
+
 /**
  * Reduces a value to a comparable form, so that formatting differences are not seen as changes.
  * Returns null when the text cannot be read as the field's type.
@@ -52,13 +69,14 @@ function findTyped(type: Exclude<FieldType, "string">, text: string): string[] {
   if (type === "percent") {
     return matchNumbers(text, new RegExp(`(${NUMBER})\\s?(?:%|percent\\b)`, "gi"));
   }
-  return matchNumbers(text, new RegExp(`(${NUMBER})`, "g"));
+  return matchNumbers(text, AMOUNT);
 }
 
 function matchNumbers(text: string, pattern: RegExp): string[] {
-  return [...text.matchAll(pattern)].map((match) =>
-    String(Number((match[1] ?? "").replaceAll(",", ""))),
-  );
+  return [...text.matchAll(pattern)].map((match) => {
+    const exponent = EXPONENTS[(match[2] ?? match[3] ?? "").toLowerCase()] ?? 0;
+    return String(Number(`${(match[1] ?? "").replaceAll(",", "")}e${exponent}`));
+  });
 }
 
 /** Accepts ISO and written-month dates only; numeric forms like 03/04/2025 are ambiguous. */

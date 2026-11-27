@@ -6,7 +6,8 @@ import { toValueView, valueInclude } from "./views.js";
 
 /**
  * Corrections are annotations: the extraction is never edited, and reviews are append-only.
- * expectedLatestReviewId rejects double-clicks and edits made against a stale screen.
+ * expectedLatestReviewId rejects double-clicks and edits made against a stale screen. A caller
+ * that leaves it out gets no such check, but repeating the latest review still adds nothing.
  */
 export async function reviewValue(
   db: Database,
@@ -35,7 +36,8 @@ export async function reviewValue(
       );
     }
     const latest = value.reviews[0];
-    if ((latest?.id ?? null) !== request.expectedLatestReviewId) {
+    const expected = request.expectedLatestReviewId;
+    if (expected !== undefined && (latest?.id ?? null) !== expected) {
       throw new DomainError("conflict", "STALE_REVIEW", "This value was reviewed in the meantime.");
     }
     if (request.action === "approve" && value.value === null) {
@@ -46,19 +48,24 @@ export async function reviewValue(
       );
     }
 
-    await tx.valueReview.create({
-      data: {
-        valueId,
-        revision: (latest?.revision ?? 0) + 1,
-        ...(request.action === "approve"
-          ? { action: "APPROVED" }
-          : {
-              action: "CORRECTED",
-              correctedValue: request.correctedValue,
-              note: request.note || null,
-            }),
-      },
-    });
+    const review =
+      request.action === "approve"
+        ? { action: "APPROVED" as const, correctedValue: null, note: null }
+        : {
+            action: "CORRECTED" as const,
+            correctedValue: request.correctedValue,
+            note: request.note || null,
+          };
+    const repeated =
+      expected === undefined &&
+      latest?.action === review.action &&
+      latest.correctedValue === review.correctedValue &&
+      latest.note === review.note;
+    if (!repeated) {
+      await tx.valueReview.create({
+        data: { valueId, revision: (latest?.revision ?? 0) + 1, ...review },
+      });
+    }
     return toValueView(
       await tx.extractedValue.findUniqueOrThrow({ where: { id: valueId }, include: valueInclude }),
     );

@@ -49,6 +49,21 @@ describe("reviewing", () => {
     expect(await db.valueReview.count()).toBe(1);
   });
 
+  it("works without expectedLatestReviewId, and repeats add nothing", async () => {
+    const { documentId } = await extractedInvoice();
+    const { id } = await fieldValue(documentId, "due_date");
+    const bare = () => reviewValue(db, id, { action: "approve" });
+    await Promise.all([bare(), bare(), bare()]);
+    expect(await db.valueReview.count()).toBe(1);
+
+    const correct = () => reviewValue(db, id, { action: "correct", correctedValue: "2025-10-15" });
+    await correct();
+    await correct();
+    await bare();
+    expect(await db.valueReview.count()).toBe(3);
+    await expect(approve(id)).rejects.toMatchObject({ code: "STALE_REVIEW" });
+  });
+
   it("refuses to approve a gap", async () => {
     const { documentId, runId } = await extractedInvoice();
     await db.extractedValue.updateMany({
@@ -124,6 +139,57 @@ describe("carry-over", () => {
       carriedOver: 0,
     });
     expect(await fieldValue(documentId, "vendor_name")).toMatchObject({ change: "unchanged" });
+  });
+
+  it("still shows the last reviewed value after an unreviewed version in between", async () => {
+    const { documentId } = await extractedInvoice();
+    await approve((await fieldValue(documentId, "due_date")).id);
+    for (const file of ["invoice-001.v2.pdf", "lease-excerpt-001.pdf", "invoice-001.v2.pdf"]) {
+      const next = await uploadVersion(db, documentId, pdf(file));
+      await processRun(
+        db,
+        answering(file.startsWith("lease") ? {} : V2),
+        next.runId as string,
+        options,
+      );
+    }
+
+    const second = (await getVersion(db, documentId, 2)).values ?? [];
+    expect(second.find((v) => v.fieldKey === "due_date")?.lastReviewed).toMatchObject({
+      versionNumber: 1,
+      value: "2025-10-14",
+      review: { action: "approved" },
+    });
+    expect(await fieldValue(documentId, "due_date")).toMatchObject({
+      reviewState: "pending",
+      previous: { versionNumber: 3, review: null },
+      lastReviewed: { versionNumber: 1, value: "2025-10-14" },
+    });
+    expect((await fieldValue(documentId, "vendor_name")).lastReviewed).toBeNull();
+  });
+
+  it("does not call a gap that stays a gap changed, or carry its correction", async () => {
+    const { documentId } = await extractedInvoice();
+    const lease = await uploadVersion(db, documentId, pdf("lease-excerpt-001.pdf"));
+    await processRun(db, answering({}), lease.runId as string, options);
+    const gap = await fieldValue(documentId, "due_date");
+    expect(gap.change).toBe("changed");
+    await reviewValue(db, gap.id, {
+      action: "correct",
+      correctedValue: "2025-10-14",
+      expectedLatestReviewId: null,
+    });
+
+    const again = await uploadVersion(db, documentId, pdf("invoice-001.v2.pdf"));
+    await processRun(db, answering({}), again.runId as string, options);
+
+    expect(await fieldValue(documentId, "due_date")).toMatchObject({
+      value: null,
+      change: "unchanged",
+      reviewState: "pending",
+      carriedOver: false,
+      lastReviewed: { versionNumber: 2, review: { correctedValue: "2025-10-14" } },
+    });
   });
 
   it("turns hallucinated evidence into a visible gap", async () => {

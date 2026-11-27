@@ -1,4 +1,9 @@
-import type { ExtractedValueView, Review, ReviewRequest } from "@document-review/contracts";
+import type {
+  ExtractedValueView,
+  PreviousValue,
+  Review,
+  ReviewRequest,
+} from "@document-review/contracts";
 import { type FormEvent, useState } from "react";
 import { api, RequestError } from "../api.js";
 import { humanize } from "../format.js";
@@ -103,12 +108,8 @@ export function ValueCard(props: Props) {
 
       {open && (
         <div className="row-details">
-          {value.previous && value.change === "changed" && value.previous.evidenceQuote && (
-            <p className="muted note">
-              Version {value.previous.versionNumber} said{" "}
-              <q className="old-quote">{value.previous.evidenceQuote}</q>
-            </p>
-          )}
+          {value.change === "changed" && <OldQuote from={value.previous} />}
+          <OldQuote from={olderReview(value)} />
           {value.review?.note && <p className="note">Note: {value.review.note}</p>}
 
           {error && (
@@ -152,9 +153,26 @@ export function ValueCard(props: Props) {
   );
 }
 
+/** The last reviewed value, unless the "Changed" line already shows that same version. */
+function olderReview({ change, previous, lastReviewed }: ExtractedValueView) {
+  const alreadyShown =
+    change === "changed" && previous?.versionNumber === lastReviewed?.versionNumber;
+  return alreadyShown ? null : lastReviewed;
+}
+
+function OldQuote({ from }: { from: PreviousValue | null }) {
+  if (!from?.evidenceQuote) return null;
+  return (
+    <p className="muted note">
+      Version {from.versionNumber} said <q className="old-quote">{from.evidenceQuote}</q>
+    </p>
+  );
+}
+
 /** What a reviewer needs without opening a row: the value, its evidence or gap, and what changed. */
 function Summary({ value, open, onSelect }: Pick<Props, "value" | "open" | "onSelect">) {
   const { previous } = value;
+  const older = olderReview(value);
   // Repeating an original that matches the correction would only add noise.
   const showOriginal = value.reviewState === "corrected" && value.effectiveValue !== value.value;
   return (
@@ -168,6 +186,12 @@ function Summary({ value, open, onSelect }: Pick<Props, "value" | "open" | "onSe
         <span className="was">
           Changed. Version {previous.versionNumber} was {previous.value ?? "not found"} ·{" "}
           {describeReview(previous.review)}
+        </span>
+      )}
+      {older && (
+        <span className="was">
+          Last reviewed in version {older.versionNumber}: {older.value ?? "not found"} ·{" "}
+          {describeReview(older.review)}
         </span>
       )}
       {showOriginal && <span className="muted note">Original: {value.value ?? "Not found"}</span>}

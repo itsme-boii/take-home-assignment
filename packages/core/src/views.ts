@@ -2,6 +2,7 @@ import type {
   ExtractedValueView,
   ExtractionStatus,
   FailureCode,
+  PreviousValue,
   Progress,
   Review,
   VersionSummary,
@@ -10,15 +11,19 @@ import type { Prisma } from "@document-review/database";
 
 const latestReview = { orderBy: { revision: "desc" }, take: 1 } as const;
 
+export const historyInclude = {
+  reviews: latestReview,
+  version: { select: { versionNumber: true } },
+} satisfies Prisma.ExtractedValueInclude;
+
 export const valueInclude = {
   reviews: latestReview,
-  previousValue: {
-    include: {
-      reviews: latestReview,
-      version: { select: { versionNumber: true } },
-    },
-  },
+  previousValue: { include: historyInclude },
 } satisfies Prisma.ExtractedValueInclude;
+
+export type HistoryRow = Prisma.ExtractedValueGetPayload<{
+  include: typeof historyInclude;
+}>;
 
 export type ValueRow = Prisma.ExtractedValueGetPayload<{
   include: typeof valueInclude;
@@ -70,9 +75,18 @@ function toReview(row: ValueRow["reviews"][number] | undefined): Review | null {
   };
 }
 
-export function toValueView(row: ValueRow): ExtractedValueView {
+function toPreviousValue(row: HistoryRow): PreviousValue {
+  return {
+    versionNumber: row.version.versionNumber,
+    value: row.value,
+    evidenceQuote: row.evidenceQuote,
+    gapReason: row.gapReason,
+    review: toReview(row.reviews[0]),
+  };
+}
+
+export function toValueView(row: ValueRow, lastReviewed?: HistoryRow): ExtractedValueView {
   const review = toReview(row.reviews[0]);
-  const previous = row.previousValue;
   return {
     id: row.id,
     fieldKey: row.fieldKey,
@@ -84,15 +98,8 @@ export function toValueView(row: ValueRow): ExtractedValueView {
     carriedOver: Boolean(row.reviews[0]?.carriedFromReviewId),
     change: row.change.toLowerCase() as ExtractedValueView["change"],
     review,
-    previous: previous
-      ? {
-          versionNumber: previous.version.versionNumber,
-          value: previous.value,
-          evidenceQuote: previous.evidenceQuote,
-          gapReason: previous.gapReason,
-          review: toReview(previous.reviews[0]),
-        }
-      : null,
+    previous: row.previousValue ? toPreviousValue(row.previousValue) : null,
+    lastReviewed: lastReviewed ? toPreviousValue(lastReviewed) : null,
   };
 }
 

@@ -213,13 +213,15 @@ async function commitValues(
           ),
       );
       const review = unchanged ? before?.reviews[0] : undefined;
+      // Missing both times is not a change, but with no evidence to compare, no review is carried.
+      const stillMissing = before?.value === null && field.value === null;
       await tx.extractedValue.create({
         data: {
           versionId: claim.versionId,
           extractionRunId: claim.runId,
           position,
           ...field,
-          change: !before ? "NEW" : unchanged ? "UNCHANGED" : "CHANGED",
+          change: !before ? "NEW" : unchanged || stillMissing ? "UNCHANGED" : "CHANGED",
           previousValueId: before?.id ?? null,
           ...(review && {
             reviews: {

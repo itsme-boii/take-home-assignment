@@ -29,7 +29,8 @@ export function buildApp({ db, enqueue, logger = false }: AppDependencies) {
   // Responses never wait for Redis. If this fails, the worker's reconciler enqueues the run.
   const schedule = (runId: string | null) => {
     if (!runId) return;
-    enqueue(runId).catch((error) => app.log.warn({ error, runId }, "Enqueue failed"));
+    // Pino only serializes an error's message and stack under the key `err`.
+    enqueue(runId).catch((err) => app.log.warn({ err, runId }, "Enqueue failed"));
   };
 
   app.register(multipart, { limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5 } });

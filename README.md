@@ -28,9 +28,23 @@ starts everything. Without a key, documents show **Failed**: add it, run
 `fixtures/documents/invoice-001.v2.pdf`: only due date and total need review again. The market
 report shows a **Not found** value. **⋯ → Withdraw version** undoes a wrong later upload.
 
-**Develop** (Node 22, pnpm): `pnpm install && pnpm build`, then `pnpm test`, `pnpm lint`,
-`pnpm typecheck`, and with `docker compose up -d postgres`, `pnpm test:integration`. Tests use a
-fake LLM, so they do not measure model quality. The UI has no automated tests in this repo.
+Uploading a seeded PDF again under the same type opens the existing document instead of creating a
+new one. This is intended; see [Open decisions](#open-decisions).
+
+**Review from the command line** with a value id from `GET /documents/:id`:
+
+```sh
+curl -X POST http://localhost:8080/api/values/VALUE_ID/review \
+  -H 'Content-Type: application/json' -d '{"action":"approve"}'
+```
+
+To correct, send `{"action":"correct","correctedValue":"…","note":"…"}`. Add
+`expectedLatestReviewId` to be refused if someone else reviewed first; the UI always does.
+
+**Develop** (Node 22, pnpm): `pnpm install && pnpm build`, then `pnpm lint` and `pnpm typecheck`.
+`pnpm test` runs every test and needs Postgres (`docker compose up -d postgres`); `pnpm test:unit`
+runs only those that need nothing. Tests use a fake LLM, so they do not measure model quality. The
+UI has no automated tests in this repo.
 
 ## Layout
 
@@ -61,22 +75,23 @@ response is saved costs a second call, but never duplicate values. [Details](doc
 | Decision | Choice and reason |
 |---|---|
 | New version during extraction | **Supersede.** Queueing pays to read replaced text; rejecting makes users wait. The old one gets no values |
-| “Unchanged” | Same normalized value **and** same line or sentence; position and wrapping ignored. Values sharing a sentence are flagged together |
-| “Verbatim” evidence | Exact characters, except whitespace runs, since PDF wrapping is layout. The stored quote is an exact slice of the text |
-| Corrections | Annotations beside the untouched extraction |
+| “Unchanged” | Same normalized value **and** same line or sentence; position and wrapping ignored. Values sharing a sentence are flagged together; doubtful line breaks are joined, since an extra review is cheaper than a stale approval. A gap has no evidence, so its correction is shown but not carried. [Known blind spots](docs/system-design.md#unchanged-evidence): changed headings and very short repeated quotes |
+| “Verbatim” evidence | Exact characters, except whitespace runs, since PDF wrapping is layout. It may not cut through a word or amount. The stored quote is an exact slice of the text, and the value must be written in it, so rewritten values become gaps |
+| Corrections | **Annotations** beside the untouched extraction, not replacements. What the model said stays visible next to what the reviewer decided, and carry-over compares extraction with extraction, so a correction never looks like a document change. The cost: readers must use `effectiveValue`, not `value` |
 | Version text | Parsed once and stored, so version N is always checked against version N |
 | Wrong upload | **Withdraw, never delete**, because history must remain. Not for a first version |
-| Repeated upload | Same PDF and type is one document. For versions only the current file is ignored, so reversals can be recorded |
-| UI updates | Poll every 2 s only while busy, plus on focus. Changes are too rare to justify streaming |
-| LLM | Groq `openai/gpt-oss-120b`, strict JSON schema, one job at a time for free-tier limits |
+| Repeated upload | Same PDF bytes and type are one document, so double-clicks and client retries cannot create copies. `POST /documents` then returns the existing one with `200` and `duplicate: true`, even if it has newer versions. For versions only the current file is ignored, so reversals can be recorded |
+| UI updates | Poll only while busy, 2 s after each response, plus on focus. Changes are too rare to justify streaming |
+| LLM | Groq `openai/gpt-oss-120b`. A free key lets anyone run the app, and strict JSON schema output covers the structured-output need. The trade-off is free-tier rate limits, so one job runs at a time. The pipeline depends only on the `LlmClient` interface, so another provider needs an adapter and a change to the worker's setup |
 
 ## What was cut, and what is next
 
 **Cut:** authentication, reviewer identity, rate limiting, deployment, OCR, tables and multi-column
 layouts, “confirmed absent” for gaps, restoring a withdrawal, removing a wrong first upload, and
-production hardening (dev dependencies in the image, default database credentials).
+production hardening (HTTPS, backups, monitoring; the image still has development dependencies and
+the database uses default credentials). Do not expose it publicly as it stands.
 
-**Next:** (1) evaluate extraction and carry-over on real model output; (2) retry rate-limit failures
+**Next:** (1) measure extraction and carry-over on real model output across many more documents; (2) retry rate-limit failures
 automatically, since today the version fails once SDK retries run out; (3) authentication and upload
 limits before any deployment; (4) UI tests; (5) better segmentation on more layouts.
 

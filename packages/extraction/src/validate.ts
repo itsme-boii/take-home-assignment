@@ -8,8 +8,10 @@ export type ValidatedField =
   | { fieldKey: string; value: null; evidenceQuote: null; gapReason: string };
 
 /**
- * The hallucination defence: a value survives only if its quote occurs in this version's text and
- * supports it. The stored quote is the exact slice of that text, not the model's rendering.
+ * The hallucination defence: a value survives only if its quote occurs in this version's text, the
+ * value itself is written in that quote, and it reads as the field's type. The first check alone
+ * would let a real quote carry added words, and typed comparison alone ignores them. The stored
+ * quote is the exact slice of the text, not the model's rendering.
  */
 export function validateFields(
   definitions: readonly FieldDefinition[],
@@ -35,7 +37,8 @@ export function validateFields(
       return gap(`The model's evidence does not appear in the document: "${evidence}"`);
     }
     const evidenceQuote = parsedText.slice(span.start, span.end);
-    if (!isValueSupported(type, value, evidenceQuote)) {
+    const written = findQuote(evidenceQuote, value).length > 0;
+    if (!written || !isValueSupported(type, value, evidenceQuote)) {
       return gap(`The quoted evidence does not support the value "${value}".`);
     }
     return { fieldKey: field, value, evidenceQuote, gapReason: null };

@@ -83,7 +83,8 @@ The schema is in [`schema.prisma`](../packages/database/prisma/schema.prisma).
 ### How versions, values and reviews relate
 
 - **Values belong to a version.** A new version gets new rows, so old results stay as they were.
-- `previousValueId` links a value to the one it was compared with.
+- `previousValueId` links a value to the one it was compared with. Following these links finds the
+  last reviewed value of a field. `change` is `UNCHANGED` also when a field is missing both times.
 - **Reviews belong to a value** and are append-only. The highest `revision` wins.
 - **Carry-over copies the latest review** to the new value and sets `carriedFromReviewId`. History
   is never moved or rewritten.

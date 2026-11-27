@@ -1,3 +1,4 @@
+import { findQuote } from "@document-review/extraction/evidence";
 import { useEffect, useRef } from "react";
 
 interface Props {
@@ -6,11 +7,11 @@ interface Props {
   quote: string | null;
 }
 
-/** The quote is an exact slice of this text, so a plain substring search is enough to find it. */
+/** Uses the validator's matcher, so the highlight is the occurrence that was accepted. */
 export function SourceText({ versionNumber, text, quote }: Props) {
   const panel = useRef<HTMLElement>(null);
   const mark = useRef<HTMLElement>(null);
-  const start = text && quote ? text.indexOf(quote) : -1;
+  const span = text && quote ? findQuote(text, quote)[0] : undefined;
 
   // Only the panel scrolls. scrollIntoView would also move the page, which on a phone jumps away
   // from the value being reviewed.
@@ -28,11 +29,11 @@ export function SourceText({ versionNumber, text, quote }: Props) {
     <aside ref={panel} className="source pane" aria-label="Document text">
       <h2>From version {versionNumber}</h2>
       <pre>
-        {text && quote && start >= 0 ? (
+        {text && span ? (
           <>
-            {text.slice(0, start)}
-            <mark ref={mark}>{quote}</mark>
-            {text.slice(start + quote.length)}
+            {text.slice(0, span.start)}
+            <mark ref={mark}>{text.slice(span.start, span.end)}</mark>
+            {text.slice(span.end)}
           </>
         ) : (
           text

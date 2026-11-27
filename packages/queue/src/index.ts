@@ -10,7 +10,10 @@ interface ExtractionJob {
 /** Jobs only wake the worker up. The run in Postgres is the record of what is owed. */
 export function createExtractionQueue(redisUrl: string) {
   // Fail fast while Redis is down instead of buffering commands; the reconciler catches up.
-  const connection = new Redis(redisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+  const connection = new Redis(redisUrl, {
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false,
+  });
   connection.on("error", (error) => console.error("Redis:", error.message));
   const queue = new Queue<ExtractionJob>(QUEUE_NAME, { connection });
   queue.on("error", (error) => console.error("Queue:", error.message));
