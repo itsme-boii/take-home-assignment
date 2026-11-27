@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output and generated code
+dist/
+.turbo/
+coverage/
+packages/database/src/generated/
+*.tsbuildinfo
+
+# Environment files hold secrets. Only the example is committed.
+.env
+.env.*
+!.env.example
+
+# Logs, including agent session logs, which are submitted separately and may contain secrets
+*.log
+*.jsonl
+
+# Editor, assistant and operating system files
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Local archives and backups
+*.tar
+*.tar.gz
+*.zip
+*.bak

@@ -1,0 +1,673 @@
+:root {
+  --background: #131416;
+  --surface: #1a1c1f;
+  --line: rgb(255 255 255 / 12%);
+  --line-strong: rgb(255 255 255 / 24%);
+  --ink: #fff;
+  --soft: #d1d5db;
+  --muted: #9ca3af;
+  --accent: #ffa15a;
+  --accent-wash: rgb(255 161 90 / 8%);
+  --good: #9fd3b0;
+  --carried: #a9c4e8;
+  --bad: #ff9c9c;
+  --paper: #ede9e1;
+  --paper-ink: #1c1b19;
+  --serif: "Cormorant", Georgia, serif;
+  --sans: "Figtree Variable", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: dark;
+  font-family: var(--sans);
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--background);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  max-width: 1264px;
+  height: 3.75rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.app-header a {
+  color: var(--soft);
+}
+
+.app-header .brand {
+  font: 700 1.45rem var(--serif);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand span {
+  color: var(--accent);
+}
+
+main {
+  max-width: 1264px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font: 700 2.25rem / 1.1 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.attention {
+  color: var(--accent);
+}
+
+.complete {
+  color: var(--good);
+}
+
+.carried-text {
+  color: var(--carried);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button.primary {
+  border: 0;
+  font-weight: 600;
+  color: var(--background);
+}
+
+button.primary {
+  background: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+input,
+select {
+  min-height: 3rem;
+  padding: 0 0.85rem;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--background);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+
+input[type="file"] {
+  padding: 0.65rem 0.85rem;
+  font-size: 0.875rem;
+  border-style: dashed;
+}
+
+.home {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2.5rem 0 5rem;
+}
+
+.home h1 {
+  font-size: 3.25rem;
+}
+
+.lead {
+  margin: 0.25rem 0 1.75rem;
+  color: var(--soft);
+}
+
+.upload,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: flex-end;
+}
+
+.upload {
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.file-field {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--bad);
+}
+
+.upload .field-error {
+  flex-basis: 100%;
+}
+
+.documents {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2rem;
+  padding: 1.35rem 1.75rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.document-row:hover {
+  border-color: var(--line-strong);
+}
+
+.document-row.needs-review {
+  border-color: rgb(255 161 90 / 50%);
+}
+
+.document-name,
+.document-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.document-name {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.document-name > strong {
+  font: 700 1.65rem / 1.2 var(--serif);
+}
+
+.document-progress {
+  flex: 0 0 13rem;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+.document-progress strong {
+  font-size: 1rem;
+}
+
+.document-action {
+  flex: 0 0 4rem;
+  font-weight: 600;
+  text-align: right;
+  color: var(--accent);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.status-extracted {
+  color: var(--good);
+}
+
+.status-failed {
+  color: var(--bad);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.notice.error {
+  border-color: var(--bad);
+}
+
+.notice.confirm {
+  border-color: var(--accent);
+}
+
+.review-screen {
+  padding: 1rem 0;
+}
+
+.document-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.document-title {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.document-header h1 {
+  font-size: 1.75rem;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.headline {
+  color: var(--soft);
+}
+
+.progress-bar {
+  width: 8rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transition: width 0.25s;
+}
+
+.document-header .actions {
+  align-items: center;
+}
+
+.document-header select,
+.document-header button,
+.menu summary {
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu summary {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu button {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 1;
+  white-space: nowrap;
+  background: var(--surface);
+}
+
+.state {
+  max-width: 48rem;
+  margin: 0 0 0.75rem;
+  padding: 1.5rem 1.75rem;
+}
+
+.state h2 {
+  font: 700 1.75rem / 1.2 var(--serif);
+}
+
+.state.failed {
+  border-color: var(--bad);
+}
+
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.group {
+  margin-bottom: 1.5rem;
+}
+
+.group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0.25rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.hint {
+  font-weight: 400;
+}
+
+.rows {
+  overflow: hidden;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+/* The open row is marked by a bar and a faint tint instead of another box inside the list. */
+.row.open {
+  background: rgb(255 255 255 / 3%);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.row .summary {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  width: 100%;
+  padding: 0.6rem 1.15rem;
+  line-height: 1.45;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.row .summary:hover {
+  background: rgb(255 255 255 / 3%);
+}
+
+.row .summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.summary-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+
+.field-name {
+  color: var(--muted);
+}
+
+.state-word {
+  font-weight: 600;
+}
+
+.state-word.pending {
+  color: var(--accent);
+}
+
+.state-word.approved,
+.state-word.corrected {
+  color: var(--good);
+}
+
+.row-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1.25rem 1.1rem;
+}
+
+.row-details:empty {
+  display: none;
+}
+
+.row-details button {
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+
+.value,
+.reason,
+.note,
+.was {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.value {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.reason,
+.note,
+.was {
+  font-size: 0.8rem;
+}
+
+.reason {
+  color: #ffe3cc;
+}
+
+.was {
+  color: var(--accent);
+}
+
+/* One line while closed keeps the list calm. The open row shows the whole passage. */
+.quote {
+  overflow: hidden;
+  font: 0.75rem / 1.7 var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.row.open .quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ffe3cc;
+}
+
+.old-quote {
+  font-family: var(--mono);
+}
+
+.correct-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.source {
+  padding: 1.5rem;
+  border-radius: 18px;
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+
+.source h2 {
+  margin-bottom: 0.75rem;
+  font:
+    600 0.75rem "Cinzel",
+    var(--serif);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #7a3e0e;
+}
+
+.source pre {
+  margin: 0;
+  font: 0.8rem / 1.75 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+mark {
+  color: var(--paper-ink);
+  background: #ffc48f;
+}
+
+.state.compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  max-width: none;
+  padding: 0.45rem 1rem;
+}
+
+.state.compact button {
+  min-height: 2.75rem;
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+
+.state.compact h2 {
+  font: 600 1rem var(--sans);
+}
+
+.state.compact p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* Wide screens: the title stays put and each side scrolls by itself. */
+@media (min-width: 1000px) and (min-height: 520px) {
+  .review-screen {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 3.75rem);
+  }
+
+  /* A floor on the height lets the page scroll instead when notices leave too little room. */
+  .review-layout {
+    flex: 1 0 20rem;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    height: 20rem;
+  }
+
+  .pane {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .values {
+    padding-right: 0.35rem;
+  }
+}
+
+@media (max-width: 999px), (max-height: 519px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source {
+    max-height: 60vh;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  main,
+  .app-header {
+    padding-inline: 1rem;
+  }
+
+  .home h1 {
+    font-size: 2.4rem;
+  }
+
+  .upload > * {
+    flex: 1 1 100%;
+  }
+
+  .document-action {
+    display: none;
+  }
+}

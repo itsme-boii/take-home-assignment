@@ -1,0 +1,144 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DocumentType {
+  INVOICE
+  LEASE
+  MARKET_REPORT
+}
+
+enum ExtractionStatus {
+  QUEUED
+  EXTRACTING
+  EXTRACTED
+  FAILED
+}
+
+enum FailureCode {
+  PARSE_ERROR
+  LLM_ERROR
+  INVALID_RESPONSE
+  WORKER_LOST
+  SUPERSEDED
+  WITHDRAWN
+}
+
+enum ValueChange {
+  NEW
+  CHANGED
+  UNCHANGED
+}
+
+enum ReviewAction {
+  APPROVED
+  CORRECTED
+}
+
+/// The (type, originalFileHash) constraint makes repeated uploads of one PDF a single document.
+model Document {
+  id               String       @id @default(cuid())
+  type             DocumentType
+  title            String
+  originalFileHash String
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  versions DocumentVersion[]
+
+  @@unique([type, originalFileHash])
+}
+
+model DocumentVersion {
+  id             String           @id @default(cuid())
+  documentId     String
+  versionNumber  Int
+  fileData       Bytes
+  fileHash       String
+  parsedText     String?
+  status         ExtractionStatus @default(QUEUED)
+  failureCode    FailureCode?
+  failureMessage String?
+  /// Set when a wrong upload is withdrawn. The row and everything under it are kept, but it is no
+  /// longer current, reviewable or compared against.
+  withdrawnAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  document       Document         @relation(fields: [documentId], references: [id])
+  extractionRuns ExtractionRun[]
+  values         ExtractedValue[]
+
+  @@unique([documentId, versionNumber])
+}
+
+/// The work ledger. A partial unique index in the migration allows one active run per version.
+model ExtractionRun {
+  id            String           @id @default(cuid())
+  versionId     String
+  attemptNumber Int
+  status        ExtractionStatus @default(QUEUED)
+  model         String?
+  prompt        String?
+  rawResponse   String?
+  failureCode   FailureCode?
+  errorMessage  String?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  claimCount    Int              @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime         @default(now())
+
+  version DocumentVersion  @relation(fields: [versionId], references: [id])
+  values  ExtractedValue[]
+
+  @@unique([versionId, attemptNumber])
+  @@index([status, leaseUntil])
+}
+
+model ExtractedValue {
+  id              String      @id @default(cuid())
+  versionId       String
+  extractionRunId String
+  fieldKey        String
+  position        Int
+  value           String?
+  evidenceQuote   String?
+  gapReason       String?
+  change          ValueChange
+  previousValueId String?
+  createdAt       DateTime    @default(now())
+
+  version       DocumentVersion  @relation(fields: [versionId], references: [id])
+  extractionRun ExtractionRun    @relation(fields: [extractionRunId], references: [id])
+  previousValue ExtractedValue?  @relation("ValueHistory", fields: [previousValueId], references: [id])
+  nextValues    ExtractedValue[] @relation("ValueHistory")
+  reviews       ValueReview[]
+
+  @@unique([versionId, fieldKey])
+}
+
+/// Append-only. The highest revision wins; carried reviews point at the review they copy.
+model ValueReview {
+  id                  String       @id @default(cuid())
+  valueId             String
+  revision            Int
+  action              ReviewAction
+  correctedValue      String?
+  note                String?
+  carriedFromReviewId String?
+  createdAt           DateTime     @default(now())
+
+  value             ExtractedValue @relation(fields: [valueId], references: [id])
+  carriedFromReview ValueReview?   @relation("ReviewCarryOver", fields: [carriedFromReviewId], references: [id])
+  carriedTo         ValueReview[]  @relation("ReviewCarryOver")
+
+  @@unique([valueId, revision])
+}

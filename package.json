@@ -1,0 +1,29 @@
+{
+  "name": "document-review",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test:integration": "turbo run test:integration",
+    "format": "biome check --write ."
+  },
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module",
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "^7.0.2",
+    "@biomejs/biome": "2.6.9"
+  }
+}

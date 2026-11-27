@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.env
+**/coverage
+**/*.log
+**/*.jsonl
+packages/database/src/generated
+.git

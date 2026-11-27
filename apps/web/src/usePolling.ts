@@ -1,0 +1,50 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const INTERVAL_MS = 2000;
+
+/**
+ * Polls only while work is in progress, and refreshes when the tab regains focus. Extraction takes
+ * seconds and changes rarely, so this avoids the reconnect handling that streaming would need.
+ */
+export function usePolling<T>(load: () => Promise<T>, isBusy: (data: T) => boolean) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState<string>();
+  const latestRequest = useRef(0);
+  // refresh always uses the newest loader, even when an older render's callback calls it.
+  const loader = useRef(load);
+  loader.current = load;
+
+  const refresh = useCallback(async () => {
+    const id = ++latestRequest.current;
+    try {
+      const result = await loader.current();
+      if (id !== latestRequest.current) return;
+      setData(result);
+      setError(undefined);
+    } catch (cause) {
+      if (id !== latestRequest.current) return;
+      setError(cause instanceof Error ? cause.message : "Could not load.");
+    }
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new loader must trigger a reload.
+  useEffect(() => {
+    setData(undefined);
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      latestRequest.current++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load, refresh]);
+
+  // A failed load keeps polling, so the page recovers by itself after an API restart.
+  const polling = Boolean(error) || (data !== undefined && isBusy(data));
+  useEffect(() => {
+    if (!polling) return;
+    const timer = setInterval(refresh, INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [polling, refresh]);
+
+  return { data, error, refresh };
+}
