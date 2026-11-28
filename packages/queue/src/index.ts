@@ -2,6 +2,8 @@ import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
 const QUEUE_NAME = "extraction";
+const COUNT_TIMEOUT_MS = 1000;
+const CHANGES_CHANNEL = "document-changes";
 
 interface ExtractionJob {
   runId: string;
@@ -30,6 +32,30 @@ export function createExtractionQueue(redisUrl: string) {
         { jobId: runId, removeOnComplete: true, removeOnFail: true },
       );
     },
+    /** Tells every API process that a document changed. Call only after the change is committed. */
+    async publishChange(documentId: string) {
+      await connection.publish(CHANGES_CHANNEL, documentId);
+    },
+    /** For the developer dashboard. Null, rather than a long wait, while Redis is unreachable. */
+    async counts() {
+      const read = queue.getJobCounts("waiting", "active", "delayed").then(
+        (counts) => ({
+          waiting: counts.waiting ?? 0,
+          active: counts.active ?? 0,
+          delayed: counts.delayed ?? 0,
+        }),
+        () => null,
+      );
+      let timer: NodeJS.Timeout | undefined;
+      const gaveUp = new Promise<null>((resolve) => {
+        timer = setTimeout(resolve, COUNT_TIMEOUT_MS, null);
+      });
+      try {
+        return await Promise.race([read, gaveUp]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     async close() {
       await queue.close();
       connection.disconnect();
@@ -56,4 +82,41 @@ export function createExtractionWorker(redisUrl: string, handle: (runId: string)
     console.error(`Run ${job?.data.runId} was interrupted`, error),
   );
   return worker;
+}
+
+/** `documentId` is null when changes may have been missed, so every listener should reload. */
+export type ChangeListener = (documentId: string | null) => void;
+
+/** One Redis connection per process, shared by every listener in it. */
+export function createChangeSubscriber(redisUrl: string) {
+  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+  connection.on("error", (error) => console.error("Redis:", error.message));
+  const listeners = new Set<ChangeListener>();
+  const notify = (documentId: string | null) => {
+    for (const listener of listeners) listener(documentId);
+  };
+  connection.on("message", (_channel, documentId: string) => notify(documentId));
+  // ioredis subscribes again after a reconnect, but Redis keeps nothing published meanwhile.
+  let connected = false;
+  connection.on("ready", () => {
+    if (connected) notify(null);
+    connected = true;
+  });
+  connection
+    .subscribe(CHANGES_CHANNEL)
+    .catch((error) => console.error("Subscribe failed:", error.message));
+
+  return {
+    /** Returns the function that stops listening. */
+    listen(listener: ChangeListener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    close() {
+      listeners.clear();
+      connection.disconnect();
+    },
+  };
 }

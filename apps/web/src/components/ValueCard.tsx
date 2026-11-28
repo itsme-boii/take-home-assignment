@@ -15,7 +15,22 @@ interface Props {
   open: boolean;
   onSelect: () => void;
   /** Called after every attempt. `conflict` is set when someone else's review got there first. */
-  onReviewed: (result: { saved: boolean; conflict?: string }) => Promise<void>;
+  onReviewed: (result: ReviewResult) => Promise<void>;
+  /** Called before an approval is sent, so the page can show it as done without waiting. */
+  onApproving: () => void;
+  /** Called when a draft starts and ends, so the page keeps the card where it is meanwhile. */
+  onEditing: (editing: boolean) => void;
+}
+
+export interface ReviewResult {
+  saved: boolean;
+  /** The value as the server saved it, so the page can show it before reloading. */
+  value?: ExtractedValueView;
+  conflict?: string;
+  /** Set for a failed approval: the card has already moved, so the page reports it. */
+  error?: string;
+  /** The page already showed this as saved and moved on, so it should not move again. */
+  shownEarly?: boolean;
 }
 
 interface Draft {
@@ -28,7 +43,7 @@ interface Draft {
 const STATE_LABELS = { pending: "To review", approved: "Approved", corrected: "Corrected" };
 
 export function ValueCard(props: Props) {
-  const { value, reviewable, open, onSelect, onReviewed } = props;
+  const { value, reviewable, open, onSelect, onReviewed, onApproving, onEditing } = props;
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -36,21 +51,33 @@ export function ValueCard(props: Props) {
   const isOpenGap = value.value === null && value.reviewState === "pending";
   const emptyDraft = { value: "", note: "", basedOnReviewId: value.review?.id ?? null };
 
+  function discardDraft() {
+    setDraft(undefined);
+    onEditing(false);
+  }
+
   async function submit(request: ReviewRequest) {
     setBusy(true);
     setError(undefined);
-    let result: { saved: boolean; conflict?: string } = { saved: false };
+    // An approval cannot fail validation, so it shows as done at once. A correction waits, so a
+    // rejected one keeps the reviewer's draft open in place.
+    const optimistic = request.action === "approve";
+    if (optimistic) onApproving();
+    let result: ReviewResult = { saved: false, shownEarly: optimistic };
     try {
-      await api.review(value.id, request);
-      setDraft(undefined);
-      result = { saved: true };
+      const savedValue = await api.review(value.id, request);
+      discardDraft();
+      result = { saved: true, value: savedValue, shownEarly: optimistic };
     } catch (cause) {
       if (cause instanceof RequestError && cause.code === "STALE_REVIEW") {
-        setDraft(undefined);
+        discardDraft();
         // Reported by the page, because this card may move to another list on refresh.
         result.conflict = `${humanize(value.fieldKey)} changed while you were here. We did not save over it. Check the latest review, then try again if needed.`;
       } else {
-        setError(cause instanceof Error ? cause.message : "Your review was not saved. Try again.");
+        const message =
+          cause instanceof Error ? cause.message : "Your review was not saved. Try again.";
+        if (optimistic) result.error = `${humanize(value.fieldKey)} was not approved. ${message}`;
+        else setError(message);
       }
     }
     await onReviewed(result);
@@ -73,6 +100,7 @@ export function ValueCard(props: Props) {
 
   const edit = (change: Partial<Draft>) => {
     setError(undefined);
+    onEditing(true);
     setDraft((current) => ({ ...(current ?? emptyDraft), ...change }));
   };
 
@@ -94,7 +122,7 @@ export function ValueCard(props: Props) {
           {isOpenGap ? "Save value" : "Save"}
         </button>
         {!isOpenGap && (
-          <button type="button" onClick={() => setDraft(undefined)}>
+          <button type="button" onClick={discardDraft}>
             Cancel
           </button>
         )}

@@ -29,9 +29,10 @@ const uploadFields = z.object({
 interface Options {
   db: Database;
   schedule: (runId: string | null) => void;
+  announce: (documentId: string) => void;
 }
 
-export async function documentRoutes(app: FastifyInstance, { db, schedule }: Options) {
+export async function documentRoutes(app: FastifyInstance, { db, schedule, announce }: Options) {
   app.get("/documents", async () => listDocuments(db));
 
   app.post("/documents", async (request, reply) => {
@@ -43,6 +44,7 @@ export async function documentRoutes(app: FastifyInstance, { db, schedule }: Opt
       data,
     });
     schedule(created.runId);
+    if (!created.duplicate) announce(created.documentId);
     const { values: _, ...summary } = await getDocument(db, created.documentId);
     const response: UploadDocumentResponse = { ...summary, duplicate: created.duplicate };
     return reply.code(created.duplicate ? 200 : 201).send(response);
@@ -63,6 +65,7 @@ export async function documentRoutes(app: FastifyInstance, { db, schedule }: Opt
     const { data } = await readUpload(request);
     const result = await uploadVersion(db, id, data);
     schedule(result.runId);
+    if (!result.duplicate) announce(id);
     const versions = await listVersions(db, id);
     const response: UploadVersionResponse = {
       documentId: id,
@@ -81,6 +84,7 @@ export async function documentRoutes(app: FastifyInstance, { db, schedule }: Opt
   app.post("/documents/:id/versions/:number/withdraw", async (request) => {
     const { id, number } = versionParams.parse(request.params);
     await withdrawVersion(db, id, number);
+    announce(id);
     return getVersion(db, id, number);
   });
 
@@ -88,6 +92,7 @@ export async function documentRoutes(app: FastifyInstance, { db, schedule }: Opt
     const { id, number } = versionParams.parse(request.params);
     const { runId, created } = await retryExtraction(db, id, number);
     schedule(runId);
+    if (created) announce(id);
     return reply.code(created ? 202 : 200).send(await getVersion(db, id, number));
   });
 }

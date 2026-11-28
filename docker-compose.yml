@@ -52,7 +52,10 @@ services:
     restart: unless-stopped
     working_dir: /app/apps/api
     command: ["node", "dist/server.js"]
-    environment: *environment
+    environment:
+      <<: *environment
+      # Read-only developer dashboard at /dev. Off by default: it shows prompts and document text.
+      DEV_DASHBOARD: ${DEV_DASHBOARD:-false}
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:

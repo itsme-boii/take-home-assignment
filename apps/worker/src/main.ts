@@ -12,7 +12,17 @@ const llm = createGroqClient({
   model: env.GROQ_MODEL,
   baseURL: env.GROQ_BASE_URL,
 });
-const options = { leaseMs: env.LEASE_MS, maxClaims: env.MAX_CLAIMS };
+const options = {
+  leaseMs: env.LEASE_MS,
+  maxClaims: env.MAX_CLAIMS,
+  onChange: (documentId: string) => {
+    queue
+      .publishChange(documentId)
+      .catch((error) =>
+        console.error(`Could not publish a change to ${documentId}`, error.message),
+      );
+  },
+};
 
 const worker = createExtractionWorker(env.REDIS_URL, async (runId) => {
   const outcome = await processRun(db, llm, runId, options);

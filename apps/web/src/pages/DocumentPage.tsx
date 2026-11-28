@@ -14,12 +14,20 @@ import { ValueCard } from "../components/ValueCard.js";
 import { VersionState } from "../components/VersionState.js";
 import { WithdrawConfirmation } from "../components/WithdrawConfirmation.js";
 import { isInProgress, statusLabel, TYPE_LABELS } from "../format.js";
+import { useLiveUpdates } from "../useLiveUpdates.js";
 import { usePolling } from "../usePolling.js";
 
 interface PageData {
   document: DocumentDetail;
   versions: VersionSummary[];
   shown: VersionDetail;
+}
+
+type Group = "pending" | "reviewed" | "carried";
+
+function groupOf(value: ExtractedValueView): Group {
+  if (value.reviewState === "pending") return "pending";
+  return value.carriedOver ? "carried" : "reviewed";
 }
 
 const isBusy = ({ document }: PageData) => isInProgress(document.currentVersion.status);
@@ -37,8 +45,14 @@ export function DocumentPage() {
     return { document, versions, shown: await api.getVersion(id, number) };
   }, [id, requested]);
 
-  const { data, error, refresh } = usePolling(load, isBusy);
+  const { data, error, refresh, mutate } = usePolling(load, isBusy);
+  useLiveUpdates(refresh, id);
   const [selectedId, setSelectedId] = useState<string>();
+  // Approvals sent but not yet confirmed. Applied over whatever is loaded, so a reload caused by
+  // someone else's change cannot show one as pending again.
+  const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
+  // The list each value being edited was in. Moving its card would discard the draft.
+  const [held, setHeld] = useState<ReadonlyMap<string, Group>>(new Map());
   const [message, setMessage] = useState<{ text: string; isError: boolean }>();
   const [busy, setBusy] = useState(false);
   // Holds the version being confirmed, so the prompt closes if another version becomes latest.
@@ -98,10 +112,16 @@ export function DocumentPage() {
       return `Version ${current.number} withdrawn. Version ${previousNumber} is current again.`;
     });
 
-  const values = shown.values ?? [];
-  const pending = values.filter((value) => value.reviewState === "pending");
-  const reviewed = values.filter((value) => value.reviewState !== "pending" && !value.carriedOver);
-  const carried = values.filter((value) => value.carriedOver);
+  const values = (shown.values ?? []).map((value) =>
+    approving.has(value.id) ? approved(value) : value,
+  );
+  const listed = (group: Group) =>
+    values.filter((value) => (held.get(value.id) ?? groupOf(value)) === group);
+  const pending = listed("pending");
+  const reviewed = listed("reviewed");
+  const carried = listed("carried");
+  // A card held in place may already be reviewed, so what is left is counted separately.
+  const remaining = values.filter((value) => value.reviewState === "pending").length;
   // With nothing waiting, every row stays closed until the reviewer picks one.
   const selected =
     [...pending, ...reviewed, ...carried].find((value) => value.id === selectedId) ?? pending[0];
@@ -113,7 +133,7 @@ export function DocumentPage() {
     olderReviewable === undefined
       ? undefined
       : () => setSearch({ version: String(olderReviewable) });
-  const allDone = shown.reviewable && values.length > 0 && pending.length === 0;
+  const allDone = shown.reviewable && values.length > 0 && remaining === 0;
   // "All done" would mislead while a newer version is still being read or has failed.
   const isLatest = shown.number === current.number;
 
@@ -126,7 +146,7 @@ export function DocumentPage() {
   } else if (allDone) {
     headline = isLatest ? "All reviewed" : `Version ${shown.number} is fully reviewed`;
   } else if (shown.values) {
-    headline = `${pending.length} of ${total} left to review`;
+    headline = `${remaining} of ${total} left to review`;
   }
 
   /** After a save, brings the next waiting value, listed first, back into view. */
@@ -147,12 +167,47 @@ export function DocumentPage() {
           reviewable={shown.reviewable}
           open={value.id === selected?.id}
           onSelect={() => setSelectedId(value.id)}
-          onReviewed={async ({ saved, conflict }) => {
-            setMessage(conflict ? { text: conflict, isError: true } : undefined);
+          onApproving={() => {
+            setMessage(undefined);
+            setApproving((current) => new Set(current).add(value.id));
             // Clearing the selection opens the next value that is waiting.
-            if (saved) setSelectedId(undefined);
+            setSelectedId(undefined);
+            requestAnimationFrame(showNextValue);
+          }}
+          onEditing={(editing) => {
+            // Pinned open too, or someone else's review could move the selection elsewhere.
+            if (editing) setSelectedId(value.id);
+            setHeld((current) => {
+              if (editing === current.has(value.id)) return current;
+              const next = new Map(current);
+              if (editing) next.set(value.id, groupOf(value));
+              else next.delete(value.id);
+              return next;
+            });
+          }}
+          onReviewed={async ({
+            saved,
+            value: savedValue,
+            conflict,
+            error: failure,
+            shownEarly,
+          }) => {
+            const problem = conflict ?? failure;
+            setMessage(problem ? { text: problem, isError: true } : undefined);
+            // An approval moved on when clicked; moving again would close what was opened since.
+            const moveOn = saved && !shownEarly;
+            if (savedValue) mutate((current) => withValue(current, savedValue));
+            setApproving((current) => {
+              const next = new Set(current);
+              next.delete(value.id);
+              return next;
+            });
+            if (moveOn) {
+              setSelectedId(undefined);
+              requestAnimationFrame(showNextValue);
+            }
+            // Confirms what is already shown, or puts back an approval the server refused.
             await refresh();
-            if (saved) requestAnimationFrame(showNextValue);
           }}
         />
       ))}
@@ -180,7 +235,7 @@ export function DocumentPage() {
             )}
             {total > 0 && shown.reviewable && (
               <span className="progress-bar" aria-hidden="true">
-                <span style={{ width: `${((total - pending.length) / total) * 100}%` }} />
+                <span style={{ width: `${((total - remaining) / total) * 100}%` }} />
               </span>
             )}
           </div>
@@ -293,4 +348,17 @@ export function DocumentPage() {
       )}
     </div>
   );
+}
+
+/** The value as it will look once the server records the approval. */
+function approved(value: ExtractedValueView): ExtractedValueView {
+  return { ...value, reviewState: "approved", effectiveValue: value.value, carriedOver: false };
+}
+
+/** Puts one value on the page ahead of the next refresh, which replaces everything. */
+function withValue(data: PageData, next: ExtractedValueView): PageData {
+  const { shown } = data;
+  if (!shown.values) return data;
+  const values = shown.values.map((value) => (value.id === next.id ? next : value));
+  return { ...data, shown: { ...shown, values } };
 }

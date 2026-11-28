@@ -12,6 +12,7 @@ re-extract revised versions without losing reviews whose evidence did not change
 | [User flows](docs/user-flows.md) | Every flow, from screen to database |
 | [Reconciler](docs/reconciler.md) | Leases and recovery from crashes and Redis flushes |
 | [Idempotency](docs/idempotency.md) | Why repeats never duplicate documents or values |
+| [Developer dashboard](docs/dev-dashboard.md) | See every extraction step, and demo recovery (add-on) |
 
 ## Run it
 
@@ -81,7 +82,7 @@ response is saved costs a second call, but never duplicate values. [Details](doc
 | Version text | Parsed once and stored, so version N is always checked against version N |
 | Wrong upload | **Withdraw, never delete**, because history must remain. Not for a first version |
 | Repeated upload | Same PDF bytes and type are one document, so double-clicks and client retries cannot create copies. `POST /documents` then returns the existing one with `200` and `duplicate: true`, even if it has newer versions. For versions only the current file is ignored, so reversals can be recorded |
-| UI updates | Poll only while busy, 2 s after each response, plus on focus. Changes are too rare to justify streaming |
+| UI updates | **Server-sent events** through Redis pub/sub, so reviewers see each other’s changes. Events only say what changed; the browser reloads from Postgres. Polling while busy, on focus and every 30 s covers a broken stream. [Details](docs/system-design.md#live-updates) |
 | LLM | Groq `openai/gpt-oss-120b`. A free key lets anyone run the app, and strict JSON schema output covers the structured-output need. The trade-off is free-tier rate limits, so one job runs at a time. The pipeline depends only on the `LlmClient` interface, so another provider needs an adapter and a change to the worker's setup |
 
 ## What was cut, and what is next
@@ -99,7 +100,7 @@ limits before any deployment; (4) UI tests; (5) better segmentation on more layo
 
 - **List:** it loads every document, version and current value. Paginate, filter, and aggregate
   counts in SQL.
-- **Polling:** something would always be processing, so poll one page with ETags or push changes.
+- **Live updates:** every list viewer reloads on every change. Paginate, send finer events and limit the reload rate.
 - **Reconciler:** it re-adds every queued run every 5 s. Re-add only older ones, in capped batches.
 - **Throughput:** add workers and concurrency behind a shared rate limiter on a paid LLM tier;
   leases already allow it, but should use database time.

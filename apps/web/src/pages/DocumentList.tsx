@@ -8,6 +8,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../api.js";
 import { StatusBadge } from "../components/StatusBadge.js";
 import { isInProgress, plural, TYPE_LABELS } from "../format.js";
+import { useLiveUpdates } from "../useLiveUpdates.js";
 import { usePolling } from "../usePolling.js";
 
 const anyInProgress = (documents: DocumentListItem[]) =>
@@ -20,7 +21,8 @@ function urgency({ currentVersion, progress }: DocumentListItem) {
 }
 
 export function DocumentList() {
-  const { data, error } = usePolling(api.listDocuments, anyInProgress);
+  const { data, error, refresh } = usePolling(api.listDocuments, anyInProgress);
+  useLiveUpdates(refresh);
   // The sort is stable, so the newest document stays first within each group.
   const documents = data && [...data].sort((a, b) => urgency(a) - urgency(b));
 

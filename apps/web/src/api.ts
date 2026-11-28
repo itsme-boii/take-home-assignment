@@ -1,5 +1,7 @@
 import type {
   ApiError,
+  DevOverview,
+  DevRunDetail,
   DocumentDetail,
   DocumentListItem,
   DocumentType,
@@ -28,7 +30,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   });
   const payload = await response.json().catch(() => null);
-  if (!response.ok) {
+  // A body cut off by a timeout or a restart reads as null, which is a failure too.
+  if (!response.ok || payload === null) {
     const error = (payload as ApiError | null)?.error;
     throw new RequestError(
       error?.code ?? "REQUEST_FAILED",
@@ -47,7 +50,15 @@ function form(fields: Record<string, string>, file: File): RequestInit {
 
 const document = (id: string) => `/documents/${encodeURIComponent(id)}`;
 
+/** While the app restarts, a request can hang instead of failing. The dashboard has to notice. */
+const DEV_TIMEOUT_MS = 2500;
+const devRequest = <T>(path: string) =>
+  request<T>(path, { signal: AbortSignal.timeout(DEV_TIMEOUT_MS) });
+
 export const api = {
+  health: () => request<{ status: string; devDashboard: boolean }>("/health"),
+  devOverview: () => devRequest<DevOverview>("/dev/overview"),
+  devRun: (id: string) => devRequest<DevRunDetail>(`/dev/runs/${encodeURIComponent(id)}`),
   listDocuments: () => request<DocumentListItem[]>("/documents"),
   getDocument: (id: string) => request<DocumentDetail>(document(id)),
   listVersions: (id: string) => request<VersionSummary[]>(`${document(id)}/versions`),

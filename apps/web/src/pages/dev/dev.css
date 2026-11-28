@@ -1,0 +1,496 @@
+/* The dashboard uses more of a wide screen than the review pages do. */
+main:has(.dev),
+body:has(.dev) .app-header {
+  max-width: 112rem;
+}
+
+.dev {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+}
+
+.dev-top {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.dev-top h1 {
+  flex: none;
+  font-size: 1.6rem;
+}
+
+.dev .dev-top button {
+  flex: none;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0 0.85rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.dev .dev-live.on {
+  border-color: transparent;
+  color: var(--good);
+}
+
+.dev-uploads {
+  display: flex;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.15rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.dev .dev-uploads button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.dev-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dev-dot.extracting {
+  background: var(--accent);
+}
+
+.dev-dot.extracted {
+  background: var(--good);
+}
+
+.dev-dot.failed {
+  background: var(--bad);
+}
+
+.dev-empty {
+  padding: 3rem;
+  text-align: center;
+}
+
+.dev-journey {
+  position: relative;
+  padding: 0.7rem 1rem 0.8rem;
+}
+
+.dev-journey-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.8rem;
+}
+
+.dev-journey-title h2 {
+  margin-right: auto;
+  font-size: 0.95rem;
+}
+
+.dev-pill {
+  padding: 0.1rem 0.7rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.dev-pill.extracting {
+  color: var(--accent);
+}
+
+.dev-pill.extracted {
+  color: var(--good);
+}
+
+.dev-pill.failed {
+  color: var(--bad);
+}
+
+.dev-flow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-flow li {
+  --tone: var(--line-strong);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.dev-flow li.done {
+  --tone: var(--good);
+}
+
+.dev-flow li.active {
+  --tone: var(--accent);
+}
+
+.dev-flow li.failed {
+  --tone: var(--bad);
+}
+
+/* The line coming into a stage takes that stage's colour. It stops short of both circles. */
+.dev-flow li + li::before {
+  content: "";
+  position: absolute;
+  top: calc(2.1rem - 2px);
+  right: calc(50% + 2.5rem);
+  left: calc(-50% + 2.5rem);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+
+.dev-flow li + li.active::before {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 9px, transparent 9px 16px);
+  animation: dev-travel 0.7s linear infinite;
+}
+
+.dev-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 4.2rem;
+  border: 3px solid var(--tone);
+  border-radius: 50%;
+}
+
+.dev svg {
+  width: 1.8rem;
+  height: 1.8rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dev-flow li.waiting,
+.dev-flow li.stopped {
+  color: var(--muted);
+}
+
+.dev-flow li.active .dev-node {
+  background: rgb(255 161 90 / 20%);
+  animation: dev-pulse 1.3s ease-out infinite;
+}
+
+.dev-mark {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.15rem;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--background);
+  background: var(--tone);
+}
+
+.dev-mark:empty {
+  display: none;
+}
+
+.dev-flow strong {
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.dev-fact {
+  font-size: 1.05rem;
+  font-weight: 600;
+  white-space: pre-wrap;
+  color: var(--tone);
+}
+
+.dev-flow li.waiting .dev-fact,
+.dev-flow li.stopped .dev-fact {
+  color: var(--muted);
+}
+
+.dev-badge {
+  margin-top: 0.2rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--background);
+  background: var(--accent);
+}
+
+.dev-store {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.7rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--carried);
+  border-radius: 10px;
+  font-size: 0.85rem;
+  color: var(--carried);
+  background: rgb(169 196 232 / 8%);
+}
+
+.dev .dev-store svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.dev-journey.offline .dev-flow {
+  opacity: 0.35;
+}
+
+.dev-offline {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  margin: 0;
+  padding: 0.6rem 1.4rem;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--background);
+  transform: translate(-50%, -50%);
+}
+
+.dev-problem {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+  color: var(--bad);
+}
+
+.dev-fields {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+
+.dev-fields ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-fields li {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.dev-fields p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+.dev-fields .carried {
+  color: var(--carried);
+}
+
+.dev-fields .reviewed {
+  color: var(--good);
+}
+
+.dev-fields .pending {
+  color: var(--accent);
+}
+
+.dev-fields .missing {
+  color: var(--bad);
+}
+
+.dev-hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.dev-exchange {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.dev-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem 0.6rem 0.6rem;
+}
+
+.dev-pane h3 {
+  margin: 0 0.25rem 0.35rem;
+  font-size: 0.9rem;
+}
+
+.dev pre {
+  height: 20rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: #0c0d0e;
+  font: 0.82rem / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dev pre.empty {
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.dev-timeline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.6rem;
+  font-size: 0.8rem;
+}
+
+.dev-timeline ol {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.dev-timeline li {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 0.1rem 0.7rem;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dev-timeline li + li {
+  margin-left: 1.5rem;
+}
+
+.dev-timeline li + li::before {
+  content: "→";
+  position: absolute;
+  margin: 0.55rem 0 0 -1.85rem;
+  color: var(--muted);
+}
+
+.dev-timeline small {
+  font-size: 0.65rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.dev-timeline .good {
+  color: var(--good);
+}
+
+.dev-timeline .warn {
+  color: var(--accent);
+}
+
+/* Wide, tall screens: the page fills the window and the AI panes take all the height left over. */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .dev {
+    height: calc(100dvh - 3.75rem);
+  }
+
+  .dev-exchange {
+    flex: 1;
+    min-height: 12rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .dev .dev-exchange pre {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* Narrow screens: the flow runs top to bottom. */
+@media (max-width: 999px) {
+  .dev-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  .dev-flow li + li::before {
+    display: none;
+  }
+
+  .dev-exchange {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dev-top {
+    flex-wrap: wrap;
+  }
+}
+
+@keyframes dev-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 161 90 / 60%);
+  }
+
+  to {
+    box-shadow: 0 0 0 0.8rem rgb(255 161 90 / 0%);
+  }
+}
+
+@keyframes dev-travel {
+  to {
+    background-position: 16px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-flow li.active .dev-node,
+  .dev-flow li + li.active::before {
+    animation: none;
+  }
+}

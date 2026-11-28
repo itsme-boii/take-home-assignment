@@ -17,6 +17,8 @@ export interface PipelineOptions {
   leaseMs: number;
   /** How many times a run may be claimed before repeated crashes turn into a visible failure. */
   maxClaims: number;
+  /** Called after a change to a document's status or values is committed. */
+  onChange?: (documentId: string) => void;
 }
 
 export type RunOutcome = "extracted" | "failed" | "skipped" | "discarded";
@@ -41,6 +43,8 @@ export async function processRun(
 ): Promise<RunOutcome> {
   const claim = await claimRun(db, runId, options);
   if (!claim) return "skipped";
+  const changed = () => options.onChange?.(claim.documentId);
+  changed();
 
   const heartbeat = setInterval(() => {
     renewLease(db, claim, options.leaseMs).catch((error) =>
@@ -49,10 +53,14 @@ export async function processRun(
   }, options.leaseMs / 3);
 
   try {
-    return await extract(db, llm, claim);
+    const outcome = await extract(db, llm, claim);
+    if (outcome === "extracted") changed();
+    return outcome;
   } catch (error) {
     if (!(error instanceof ExtractionError)) throw error;
-    return (await failRun(db, claim, error.code, error.message)) ? "failed" : "discarded";
+    if (!(await failRun(db, claim, error.code, error.message))) return "discarded";
+    changed();
+    return "failed";
   } finally {
     clearInterval(heartbeat);
   }
@@ -273,7 +281,10 @@ async function failRun(
  * claims, failed. The returned ids are every run that should have a job in Redis, which covers a
  * failed enqueue, a crashed worker and a flushed Redis alike.
  */
-export async function recoverRuns(db: Database, { maxClaims }: PipelineOptions): Promise<string[]> {
+export async function recoverRuns(
+  db: Database,
+  { maxClaims, onChange }: PipelineOptions,
+): Promise<string[]> {
   const expired = await db.extractionRun.findMany({
     where: { status: "EXTRACTING", leaseUntil: { lt: new Date() } },
     select: {
@@ -320,6 +331,7 @@ export async function recoverRuns(db: Database, { maxClaims }: PipelineOptions):
           : { status: "QUEUED" },
       });
     });
+    onChange?.(run.version.documentId);
   }
 
   const queued = await db.extractionRun.findMany({

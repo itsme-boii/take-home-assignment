@@ -28,6 +28,9 @@ flowchart LR
     R --> W[worker]
     W <-->|state, leases| P
     W -->|re-adds queued runs| R
+    A & W -.->|publish changes| R
+    R -.->|subscribe| A
+    A -.->|server-sent events| B
     W -->|prompt, strict JSON schema| L[Groq]
 ```
 
@@ -52,7 +55,7 @@ flowchart LR
 | `packages/core` | Every state change and read model | `database`, `extraction`, `contracts` |
 | `packages/extraction` | PDF text, LLM adapter, evidence and carry-over rules | `contracts` |
 | `packages/database` | Prisma schema, migrations, client | |
-| `packages/queue` | BullMQ settings | |
+| `packages/queue` | BullMQ settings, change publish and subscribe | |
 | `packages/contracts` | API types, request schema, expected fields | |
 
 Boundaries follow risk. State changes exist only in `core`, so no caller can skip locking.
@@ -160,12 +163,14 @@ Two cases can keep a review although the meaning may have changed:
 | `POST /documents` (`type`, `file`, optional `title`) | `201`; `200` duplicate | `400`, `413` |
 | `POST /documents/:id/versions` (`file`) | `201`; `200` if it is the current file | `400`, `404`, `413` |
 | `GET /documents` | `200` list with status and progress | |
+| `GET /events` (optional `documentId`) | `200` event stream, kept open | `400` |
 | `GET /documents/:id` | `200`; `values` is `null` until extracted | `404` |
 | `GET /documents/:id/progress` | `200`, for the latest extracted version in use | `404` |
 | `GET /documents/:id/versions` and `…/:n` | `200` history, or one version with text and values | `404` |
 | `POST /documents/:id/versions/:n/extract` | `202` new run; `200` already active | `404`, `409` |
 | `POST /documents/:id/versions/:n/withdraw` | `200`, also when repeated | `404`, `409` |
 | `POST /values/:id/review` | `201` | `400`, `404`, `409`, `422` |
+| `GET /dev/overview`, `GET /dev/runs/:id` ([dashboard](dev-dashboard.md)) | `200` | `404`, also when switched off |
 
 Review body: `{ action: "approve" | "correct", correctedValue?, note?, expectedLatestReviewId? }`.
 `expectedLatestReviewId` is the review the caller last saw, or `null` for none; a mismatch is
@@ -189,6 +194,40 @@ Errors are `{ "error": { "code", "message" } }`.
 | `422` | `CANNOT_APPROVE_GAP` |
 | `500` | `INTERNAL_ERROR` (details are logged, not returned) |
 
+## Live updates
+
+```mermaid
+sequenceDiagram
+    participant A as Reviewer A
+    participant API
+    participant R as Redis pub/sub
+    participant B as Reviewer B
+    B->>API: GET /events?documentId=… (stays open)
+    A->>API: approve
+    API->>API: commit
+    API-->>R: publish documentId, not awaited
+    API-->>A: 201
+    R-->>API: every API process receives it
+    API-->>B: event: changed
+    B->>API: reload through the normal reads
+```
+
+- The API publishes after reviews, uploads, withdrawals and retries; the worker after extraction
+  status changes. Both publish only after the commit.
+- Events carry no data, so Postgres stays the only source of truth. Redis stores none of them: the
+  browser reloads whenever the stream reconnects, and the API tells it to reload when its own Redis
+  subscription reconnects.
+- A failed publish never fails a save. The 30 s fallback and the reload on focus cover it.
+- An approval shows on click and is rolled back if refused. A card being edited stays where it is,
+  so the draft survives; saving over someone else’s review is still refused as `STALE_REVIEW`.
+- When a newer version becomes reviewable the page switches to it, and an unsaved draft on the old
+  version is lost.
+- The web app opens the stream at `VITE_API_URL`, or `/api` without it. On Vercel, set it to the
+  API's public URL, so the stream does not pass through Vercel's rewrite, and list the web origin in
+  the API's `ALLOWED_ORIGINS`.
+- Like the rest of the API, the stream has no authentication and no connection limit. Over HTTP/1.1,
+  such as local Compose, browsers allow about six connections per host, so many open tabs can stall.
+
 ## Failure behaviour
 
 | Failure | Result |
@@ -199,6 +238,7 @@ Errors are `{ "error": { "code", "message" } }`.
 | One unsupported value | That field is a gap; the version still succeeds |
 | Worker dies | Run is requeued when its lease expires; after 3 claims, `failed` (`worker_lost`) |
 | Redis down | Uploads still succeed; runs are enqueued when it returns |
+| Redis down | Saves succeed; other viewers catch up within 30 s or on focus |
 | Redis flushed | The reconciler re-adds queued work from Postgres |
 | Database error during extraction | Not recorded as a failure; the lease expires and the run is retried |
 
@@ -210,10 +250,13 @@ Errors are `{ "error": { "code", "message" } }`.
 | `GROQ_MODEL` | worker | `openai/gpt-oss-120b` (must support strict JSON schema) |
 | `GROQ_BASE_URL` | worker | Groq |
 | `LEASE_MS`, `RECONCILE_MS`, `MAX_CLAIMS` | worker | `30000`, `5000`, `3` |
+| `ALLOWED_ORIGINS` | api | none; comma-separated web origins that may open `/events` from another host |
+| `VITE_API_URL` | web, at build time | none (`/api`); the API URL used for the event stream only |
+| `DEV_DASHBOARD` | api | `false`; `true` serves the [dashboard](dev-dashboard.md) |
 | `DATABASE_URL`, `REDIS_URL` | api, worker | set by Compose |
 | `WEB_PORT`, `API_PORT`, `POSTGRES_PORT` | Compose | `8080`, `3000`, `5435` |
 
-Compose passes only the `GROQ_*` and port variables from `.env`. To change the timing values under
+Compose passes only the `GROQ_*`, `DEV_DASHBOARD` and port variables from `.env`. To change the timing values under
 Compose, add them to the `worker` service.
 
 ## Security and production readiness

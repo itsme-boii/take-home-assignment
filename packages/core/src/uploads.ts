@@ -25,7 +25,10 @@ export async function createDocument(db: Database, input: NewDocument): Promise<
   const fileHash = hashFile(input.data);
   const type = toDbType(input.type);
   const key = { type_originalFileHash: { type, originalFileHash: fileHash } };
-  const existing = await db.document.findUnique({ where: key, select: { id: true } });
+  const existing = await db.document.findUnique({
+    where: key,
+    select: { id: true },
+  });
   if (existing) return { documentId: existing.id, runId: null, duplicate: true };
 
   try {
@@ -58,7 +61,10 @@ export async function createDocument(db: Database, input: NewDocument): Promise<
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
       throw error;
     }
-    const winner = await db.document.findUnique({ where: key, select: { id: true } });
+    const winner = await db.document.findUnique({
+      where: key,
+      select: { id: true },
+    });
     if (!winner) throw error;
     return { documentId: winner.id, runId: null, duplicate: true };
   }
@@ -118,7 +124,10 @@ export async function uploadVersion(db: Database, documentId: string, data: Uint
       },
       select: { extractionRuns: { select: { id: true } } },
     });
-    await tx.document.update({ where: { id: documentId }, data: { updatedAt: new Date() } });
+    await tx.document.update({
+      where: { id: documentId },
+      data: { updatedAt: new Date() },
+    });
     return {
       versionNumber,
       runId: version.extractionRuns[0]?.id ?? null,
@@ -158,14 +167,21 @@ export async function retryExtraction(db: Database, documentId: string, versionN
       throw new DomainError("conflict", "ALREADY_EXTRACTED", "This version is already extracted.");
     }
     const newer = await tx.documentVersion.count({
-      where: { documentId, withdrawnAt: null, versionNumber: { gt: versionNumber } },
+      where: {
+        documentId,
+        withdrawnAt: null,
+        versionNumber: { gt: versionNumber },
+      },
     });
     if (newer > 0) {
       throw new DomainError("conflict", "SUPERSEDED", "A newer version replaced this one.");
     }
 
     const run = await tx.extractionRun.create({
-      data: { versionId: version.id, attemptNumber: (lastRun?.attemptNumber ?? 0) + 1 },
+      data: {
+        versionId: version.id,
+        attemptNumber: (lastRun?.attemptNumber ?? 0) + 1,
+      },
       select: { id: true },
     });
     await tx.documentVersion.update({

@@ -13,6 +13,8 @@ export async function reviewValue(
   db: Database,
   valueId: string,
   request: ReviewRequest,
+  /** Called once the review is committed. */
+  onSaved?: (documentId: string) => void,
 ): Promise<ExtractedValueView> {
   const target = await db.extractedValue.findUnique({
     where: { id: valueId },
@@ -21,7 +23,7 @@ export async function reviewValue(
   if (!target) throw notFound("Value");
   const { documentId } = target.version;
 
-  return withDocumentLock(db, documentId, async (tx) => {
+  const saved = await withDocumentLock(db, documentId, async (tx) => {
     const value = await tx.extractedValue.findUnique({
       where: { id: valueId },
       include: { reviews: { orderBy: { revision: "desc" }, take: 1 } },
@@ -70,4 +72,6 @@ export async function reviewValue(
       await tx.extractedValue.findUniqueOrThrow({ where: { id: valueId }, include: valueInclude }),
     );
   });
+  onSaved?.(documentId);
+  return saved;
 }

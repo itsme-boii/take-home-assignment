@@ -1,0 +1,10 @@
+# Added on top of docker-compose.yml for demos: own image name, and the dashboard switched on.
+services:
+  migrate:
+    image: document-review-demo-node
+  api:
+    image: document-review-demo-node
+    environment:
+      DEV_DASHBOARD: "true"
+  worker:
+    image: document-review-demo-node
