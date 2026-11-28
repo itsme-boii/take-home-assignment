@@ -12,6 +12,7 @@ re-extract revised versions without losing reviews whose evidence did not change
 | [User flows](docs/user-flows.md) | Every flow, from screen to database |
 | [Reconciler](docs/reconciler.md) | Leases and recovery from crashes and Redis flushes |
 | [Idempotency](docs/idempotency.md) | Why repeats never duplicate documents or values |
+| [Developer dashboard](docs/dev-dashboard.md) | See every extraction step, and demo recovery (add-on) |
 
 ## Run it
 

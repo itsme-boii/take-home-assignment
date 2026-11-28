@@ -148,3 +148,26 @@ describe("withdrawal and repeated uploads", () => {
     expect(gone.statusCode).toBe(404);
   });
 });
+
+describe("developer dashboard", () => {
+  it("does not exist unless switched on", async () => {
+    await upload("/documents", invoice, { type: "invoice" });
+    for (const url of ["/dev/overview", `/dev/runs/${enqueued[0]}`]) {
+      expect((await app.inject({ url })).statusCode).toBe(404);
+    }
+    expect((await app.inject({ url: "/health" })).json().devDashboard).toBe(false);
+  });
+
+  it("serves stored data, read-only, when switched on", async () => {
+    const dev = buildApp({ db, enqueue: async () => {}, dev: { queueCounts: async () => null } });
+    await upload("/documents", invoice, { type: "invoice" }, dev);
+    const overview = (await dev.inject({ url: "/dev/overview" })).json();
+    expect(overview).toMatchObject({ queue: null, stored: { documents: 1, versions: 1 } });
+    const run = await dev.inject({ url: `/dev/runs/${overview.runs[0].id}` });
+    expect(run.json().steps).toHaveLength(10);
+    expect((await dev.inject({ url: "/dev/runs/nope" })).statusCode).toBe(404);
+    const write = await dev.inject({ method: "POST", url: "/dev/overview" });
+    expect(write.statusCode).toBe(404);
+    await dev.close();
+  });
+});

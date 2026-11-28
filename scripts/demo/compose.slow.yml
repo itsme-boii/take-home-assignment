@@ -1,0 +1,13 @@
+# Points the worker at the slow stand-in, so there is time to interrupt an extraction.
+# The model name is stored on each run, which is how the dashboard labels stand-in results.
+services:
+  slow-llm:
+    image: document-review-demo-node
+    volumes:
+      - ./scripts/demo/slow-llm.mjs:/demo/slow-llm.mjs:ro
+    command: ["node", "/demo/slow-llm.mjs"]
+  worker:
+    environment:
+      GROQ_API_KEY: not-a-real-key
+      GROQ_BASE_URL: http://slow-llm:4000
+      GROQ_MODEL: slow-demo-stand-in

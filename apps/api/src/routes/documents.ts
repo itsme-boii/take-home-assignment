@@ -20,7 +20,9 @@ import { z } from "zod";
 import { readUpload } from "../upload.js";
 
 const idParams = z.object({ id: z.string() });
-const versionParams = idParams.extend({ number: z.coerce.number().int().positive() });
+const versionParams = idParams.extend({
+  number: z.coerce.number().int().positive(),
+});
 const uploadFields = z.object({
   type: z.enum(DOCUMENT_TYPES),
   title: z.string().trim().max(200).optional(),
@@ -44,7 +46,10 @@ export async function documentRoutes(app: FastifyInstance, { db, schedule }: Opt
     });
     schedule(created.runId);
     const { values: _, ...summary } = await getDocument(db, created.documentId);
-    const response: UploadDocumentResponse = { ...summary, duplicate: created.duplicate };
+    const response: UploadDocumentResponse = {
+      ...summary,
+      duplicate: created.duplicate,
+    };
     return reply.code(created.duplicate ? 200 : 201).send(response);
   });
 

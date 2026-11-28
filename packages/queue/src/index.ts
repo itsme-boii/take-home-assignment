@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
 const QUEUE_NAME = "extraction";
+const COUNT_TIMEOUT_MS = 1000;
 
 interface ExtractionJob {
   runId: string;
@@ -29,6 +30,26 @@ export function createExtractionQueue(redisUrl: string) {
         { runId },
         { jobId: runId, removeOnComplete: true, removeOnFail: true },
       );
+    },
+    /** For the developer dashboard. Null, rather than a long wait, while Redis is unreachable. */
+    async counts() {
+      const read = queue.getJobCounts("waiting", "active", "delayed").then(
+        (counts) => ({
+          waiting: counts.waiting ?? 0,
+          active: counts.active ?? 0,
+          delayed: counts.delayed ?? 0,
+        }),
+        () => null,
+      );
+      let timer: NodeJS.Timeout | undefined;
+      const gaveUp = new Promise<null>((resolve) => {
+        timer = setTimeout(resolve, COUNT_TIMEOUT_MS, null);
+      });
+      try {
+        return await Promise.race([read, gaveUp]);
+      } finally {
+        clearTimeout(timer);
+      }
     },
     async close() {
       await queue.close();

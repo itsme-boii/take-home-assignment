@@ -166,6 +166,7 @@ Two cases can keep a review although the meaning may have changed:
 | `POST /documents/:id/versions/:n/extract` | `202` new run; `200` already active | `404`, `409` |
 | `POST /documents/:id/versions/:n/withdraw` | `200`, also when repeated | `404`, `409` |
 | `POST /values/:id/review` | `201` | `400`, `404`, `409`, `422` |
+| `GET /dev/overview`, `GET /dev/runs/:id` ([dashboard](dev-dashboard.md)) | `200` | `404`, also when switched off |
 
 Review body: `{ action: "approve" | "correct", correctedValue?, note?, expectedLatestReviewId? }`.
 `expectedLatestReviewId` is the review the caller last saw, or `null` for none; a mismatch is
@@ -210,10 +211,11 @@ Errors are `{ "error": { "code", "message" } }`.
 | `GROQ_MODEL` | worker | `openai/gpt-oss-120b` (must support strict JSON schema) |
 | `GROQ_BASE_URL` | worker | Groq |
 | `LEASE_MS`, `RECONCILE_MS`, `MAX_CLAIMS` | worker | `30000`, `5000`, `3` |
+| `DEV_DASHBOARD` | api | `false`; `true` serves the [dashboard](dev-dashboard.md) |
 | `DATABASE_URL`, `REDIS_URL` | api, worker | set by Compose |
 | `WEB_PORT`, `API_PORT`, `POSTGRES_PORT` | Compose | `8080`, `3000`, `5435` |
 
-Compose passes only the `GROQ_*` and port variables from `.env`. To change the timing values under
+Compose passes only the `GROQ_*`, `DEV_DASHBOARD` and port variables from `.env`. To change the timing values under
 Compose, add them to the `worker` service.
 
 ## Security and production readiness

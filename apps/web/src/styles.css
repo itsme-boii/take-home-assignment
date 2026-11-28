@@ -48,6 +48,11 @@ a {
   border-bottom: 1px solid var(--line);
 }
 
+.app-header nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
 .app-header a {
   color: var(--soft);
 }

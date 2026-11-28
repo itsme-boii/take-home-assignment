@@ -5,6 +5,7 @@ import multipart from "@fastify/multipart";
 import Fastify, { type FastifyError } from "fastify";
 import { ZodError } from "zod";
 import { HttpError } from "./http-error.js";
+import { type DevDashboard, devRoutes } from "./routes/dev.js";
 import { documentRoutes } from "./routes/documents.js";
 import { valueRoutes } from "./routes/values.js";
 import { MAX_FILE_BYTES } from "./upload.js";
@@ -13,6 +14,8 @@ export interface AppDependencies {
   db: Database;
   enqueue: (runId: string) => Promise<void>;
   logger?: boolean;
+  /** Present only when the developer dashboard is switched on. */
+  dev?: DevDashboard | undefined;
 }
 
 const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
@@ -23,7 +26,7 @@ const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
 
 const body = (code: string, message: string): ApiError => ({ error: { code, message } });
 
-export function buildApp({ db, enqueue, logger = false }: AppDependencies) {
+export function buildApp({ db, enqueue, logger = false, dev }: AppDependencies) {
   const app = Fastify({ logger });
 
   // Responses never wait for Redis. If this fails, the worker's reconciler enqueues the run.
@@ -57,10 +60,11 @@ export function buildApp({ db, enqueue, logger = false }: AppDependencies) {
 
   app.get("/health", async () => {
     await db.$queryRaw`SELECT 1`;
-    return { status: "ok" };
+    return { status: "ok", devDashboard: Boolean(dev) };
   });
   app.register(documentRoutes, { db, schedule });
   app.register(valueRoutes, { db });
+  if (dev) app.register(devRoutes, { db, ...dev });
 
   return app;
 }

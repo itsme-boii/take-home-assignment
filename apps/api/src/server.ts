@@ -6,7 +6,8 @@ import { loadEnv } from "./config/env.js";
 const env = loadEnv();
 const db = createDatabase(env.DATABASE_URL);
 const queue = createExtractionQueue(env.REDIS_URL);
-const app = buildApp({ db, enqueue: queue.enqueue, logger: true });
+const dev = env.DEV_DASHBOARD ? { queueCounts: queue.counts } : undefined;
+const app = buildApp({ db, enqueue: queue.enqueue, logger: true, dev });
 
 app.addHook("onClose", async () => {
   await queue.close();

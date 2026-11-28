@@ -6,7 +6,11 @@ const INTERVAL_MS = 2000;
  * Polls only while work is in progress, and refreshes when the tab regains focus. Extraction takes
  * seconds and changes rarely, so this avoids the reconnect handling that streaming would need.
  */
-export function usePolling<T>(load: () => Promise<T>, isBusy: (data: T) => boolean) {
+export function usePolling<T>(
+  load: () => Promise<T>,
+  isBusy: (data: T) => boolean,
+  intervalMs = INTERVAL_MS,
+) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
   const latestRequest = useRef(0);
@@ -50,14 +54,14 @@ export function usePolling<T>(load: () => Promise<T>, isBusy: (data: T) => boole
       timer = setTimeout(async () => {
         await refresh();
         if (!stopped) schedule();
-      }, INTERVAL_MS);
+      }, intervalMs);
     };
     schedule();
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [polling, refresh]);
+  }, [polling, refresh, intervalMs]);
 
   return { data, error, refresh };
 }
