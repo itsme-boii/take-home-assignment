@@ -16,6 +16,7 @@
 | 8 | [Recover from a failure](#8-recover-from-a-failure) | **Try again** |
 | 9 | [Withdraw a wrong version](#9-withdraw-a-wrong-version) | **⋯** menu |
 | 10 | [View history](#10-view-history) | **Version** menu |
+| 11 | [Review together](#11-review-the-same-document-together) | Two people on one document |
 
 UI code is in `apps/web/src`; state changes are in `packages/core/src`.
 
@@ -43,8 +44,8 @@ not-found counts. Order: failed or waiting for review, then being read, then don
 1. `GET /documents` → `listDocuments`.
 2. Progress comes from each document's latest extracted version in use. If that is older than the
    current version, the row says which version it counts.
-3. The page polls only while something is waiting or reading, 2 s after the previous request
-   finishes (`usePolling.ts`).
+3. The list updates when any document changes (`useLiveUpdates.ts`). It also polls while something
+   is waiting or reading, 2 s after the previous request finishes (`usePolling.ts`).
 
 ## 2. Upload a document
 
@@ -88,7 +89,7 @@ sequenceDiagram
 **What it does:** shows **Waiting** or **Being read**. If an older version has values, it stays
 available for review.
 
-**How it is built:** `components/VersionState.tsx` and `usePolling.ts`. Processing is described in
+**How it is built:** `components/VersionState.tsx`, `usePolling.ts` and `useLiveUpdates.ts`. Processing is described in
 [system design](system-design.md#flow-trace-one-document-end-to-end).
 
 **Flow trace**
@@ -98,8 +99,8 @@ available for review.
 2. While the current version is busy it reloads 2 s after each response, and also on tab focus.
 3. A failed load keeps polling, so the page recovers after an API restart.
 
-Polling was chosen over streaming: work takes seconds and changes are rare. An idle tab sees other
-people's changes only when focused.
+The worker also announces each status change, so the page usually updates before the next poll.
+Polling stays as a fallback; see [live updates](system-design.md#live-updates).
 
 ## 4. Approve or correct a value
 
@@ -112,6 +113,9 @@ waiting value. A correction needs a value, takes an optional note, and keeps the
 **How it is built:** `components/ValueCard.tsx`, `SourceText.tsx`; `core/src/review.ts` → `reviewValue`.
 Reviews are append-only.
 
+An approval shows as done on click and the next value opens. A correction waits for the server, so
+a failed save keeps the typed text.
+
 **Flow trace**
 
 1. `POST /values/:id/review`; the UI includes `expectedLatestReviewId`.
@@ -119,6 +123,8 @@ Reviews are append-only.
 3. Check the value is on the review head, nobody reviewed it since the screen loaded, and a gap is
    not being approved.
 4. Insert the review with the next `revision`; return the updated value.
+5. After the commit, tell everyone viewing. If an approval was refused, the page puts the value back
+   and says why.
 
 | Problem | Result |
 |---|---|
@@ -253,6 +259,40 @@ versions are read-only.
 1. Choose a version; the URL gets `?version=n`.
 2. The API returns that version's own text and values.
 3. `reviewable` is true only for the review head, which decides whether actions appear.
+
+## 11. Review the same document together
+
+**Summary:** each person sees the others’ changes without reloading.
+
+**What it does:** reviews, new and withdrawn versions, and extraction status appear on every open
+copy of the document and on the list. Nothing typed is overwritten while the same version is shown.
+
+**How it is built:** `routes/events.ts`, `useLiveUpdates.ts` and `pages/DocumentPage.tsx`. See
+[live updates](system-design.md#live-updates).
+
+**Flow trace: B is correcting a value that A approves**
+
+```mermaid
+sequenceDiagram
+    participant A as Reviewer A
+    participant S as Server
+    participant B as Reviewer B
+    B->>B: starts typing a correction
+    A->>S: approve the same value
+    S-->>B: event: changed
+    B->>S: reload
+    Note over B: card stays in place, shows Approved, draft kept
+    B->>S: save correction, with the review B started from
+    S-->>B: 409 STALE_REVIEW
+    Note over B: nothing overwritten, B is told
+```
+
+| Situation | Result |
+|---|---|
+| Both approve at once | One review is saved; both screens show it |
+| A approves a value B is only looking at | It moves to **Reviewed** on B's screen |
+| A newer version becomes reviewable while B is typing | B's page switches to it and the draft is lost |
+| The connection drops | The browser reconnects and reloads |
 
 ## Screen behaviour
 

@@ -55,12 +55,14 @@ recovery time.
 ```mermaid
 flowchart TD
     S[Pass starts] --> E["Find EXTRACTING runs with an expired lease"]
+    E -->|none| A
     E --> L["For each: lock document, check again"]
     L --> C{claimCount at least 3?}
     C -- Yes --> F["Run and version FAILED, worker_lost"]
     C -- No --> Q["Run and version QUEUED, lease cleared"]
-    F --> A["Read every QUEUED run, oldest first"]
-    Q --> A
+    F --> N["After commit, publish the change to viewers"]
+    Q --> N
+    N --> A["Read every QUEUED run, oldest first"]
     A --> J["Enqueue each, with the run id as job id"]
     J --> W[Wait 5 s]
 ```
@@ -90,7 +92,7 @@ sequenceDiagram
 
 Run against the full Compose stack with a stand-in LLM that takes **20 s** to answer. Each
 interruption happened mid-extraction. Times run from restoring the service to completion, including
-the 20 s answer, measured on 27 November 2026.
+the 20 s answer, measured on 27 November 2026, before live updates were added. These runs have not been repeated since.
 
 | Interruption | Outcome | Time |
 |---|---|---|

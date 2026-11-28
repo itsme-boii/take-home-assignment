@@ -23,6 +23,7 @@ documents or values**, enforced by database constraints as well as application c
 | Same review sent twice | One review. With `expectedLatestReviewId` the second gets `409 STALE_REVIEW`; without it, the existing review is returned |
 | Reconciler re-adds a run | Ignored while its job exists; otherwise the claim rules apply |
 | Seed run again | Documents already present are skipped |
+| Change notice repeated or lost | Nothing is written. A repeat causes another reload; a loss is covered by the 30 s reload and the reload on focus |
 
 A client that sends `expectedLatestReviewId` and lost the first response sees a conflict and should
 reload. One that leaves it out can safely send the same review again.

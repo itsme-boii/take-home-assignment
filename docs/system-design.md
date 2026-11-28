@@ -6,7 +6,7 @@
 
 A PDF goes in, an LLM extracts a fixed set of fields, and a person checks each value against the
 passage it came from. Revised files are re-extracted, and reviews whose evidence did not change are
-carried over. **Postgres holds all state. Redis only wakes the worker.**
+carried over. **Postgres holds all state. Redis only wakes the worker and relays change notices.**
 
 ## What it does
 
@@ -15,6 +15,7 @@ carried over. **Postgres holds all state. Redis only wakes the worker.**
 - Keeps a value only if its quote is in that version's text; otherwise it is a gap with a reason.
 - Records approvals and corrections, keeps every version, and withdraws wrong uploads without
   deleting them.
+- Pushes changes to everyone viewing, so reviewers see each other’s work.
 - Recovers unfinished work after a crash, restart or Redis flush.
 
 ## How it is built
@@ -39,7 +40,7 @@ flowchart LR
 | Service | Role | Starts after |
 |---|---|---|
 | `postgres` | System of record, with a persistent volume | |
-| `redis` | Job queue, with no volume configured by this project | |
+| `redis` | Job queue and change pub/sub, with no volume configured by this project | |
 | `migrate` | One-shot: applies migrations, then seeds version 1 of each fixture | Postgres healthy |
 | `api` | HTTP API, `/health` checks the database | Redis healthy, `migrate` done |
 | `worker` | Job consumer and reconciler | Redis healthy, `migrate` done |
@@ -70,18 +71,23 @@ Groq `openai/gpt-oss-120b` · React and Vite behind nginx · Vitest and Biome.
 
 ```mermaid
 sequenceDiagram
-    participant U as Reviewer
+    participant U as Reviewer A
+    participant B as Reviewer B
     participant A as API
     participant P as Postgres
     participant R as Redis
     participant W as Worker
     participant L as LLM
+    U->>A: GET /events (stays open)
+    B->>A: GET /events (stays open)
     U->>A: POST /documents (type, PDF)
     A->>P: document, version 1, run (QUEUED)
     A-->>R: enqueue runId
+    A-->>R: publish documentId
     A-->>U: 201, status queued
     R->>W: job
     W->>P: claim run (EXTRACTING, lease token)
+    W-->>R: publish documentId
     W->>W: parse PDF
     W->>P: save text, prompt, model
     W->>L: request
@@ -89,10 +95,25 @@ sequenceDiagram
     W->>P: save raw response
     W->>W: validate evidence
     W->>P: transaction: values, carried reviews, EXTRACTED
-    U->>A: GET (polling)
+    W-->>R: publish documentId
+    R-->>A: change notice
+    A-->>U: event: changed
+    A-->>B: event: changed
+    U->>A: GET (reload)
+    B->>A: GET (reload)
+    U->>U: approval shown at once
     U->>A: POST /values/:id/review
-    A->>P: lock document, append review
+    A->>P: lock document, check latest review, append review
+    A-->>R: publish documentId
+    A-->>U: 201, saved value
+    R-->>A: change notice
+    A-->>U: event: changed
+    A-->>B: event: changed
+    B->>A: GET (reload)
 ```
+
+Every notice reaches viewers as `changed`; the diagram draws this only after the commit and the
+review. Viewers of the document list receive them too.
 
 | Step | Code |
 |---|---|
@@ -105,6 +126,9 @@ sequenceDiagram
 | Check evidence | `packages/extraction/src/validate.ts` → `validateFields` |
 | Decide carry-over | `packages/extraction/src/carry-over.ts` → `isEvidenceUnchanged` |
 | Review | `packages/core/src/review.ts` → `reviewValue` |
+| Publish and subscribe to changes | `packages/queue/src/index.ts` → `publishChange`, `createChangeSubscriber` |
+| Push to browsers | `apps/api/src/routes/events.ts` → `eventRoutes` |
+| Reload on a change | `apps/web/src/useLiveUpdates.ts` → `useLiveUpdates` |
 | Recover | `packages/core/src/pipeline.ts` → `recoverRuns` |
 
 ## Extraction rules
@@ -212,19 +236,23 @@ sequenceDiagram
     B->>API: reload through the normal reads
 ```
 
+Server-sent events were chosen over WebSockets because changes only flow to the browser, saves stay
+ordinary requests, and the browser reconnects a dropped stream itself. Redis pub/sub carries notices
+between processes, so it does not matter which API instance saved the change.
+
 - The API publishes after reviews, uploads, withdrawals and retries; the worker after extraction
   status changes. Both publish only after the commit.
 - Events carry no data, so Postgres stays the only source of truth. Redis stores none of them: the
   browser reloads whenever the stream reconnects, and the API tells it to reload when its own Redis
   subscription reconnects.
-- A failed publish never fails a save. The 30 s fallback and the reload on focus cover it.
+- A failed publish never fails a save. A reload every 30 s while the tab is visible, and one on
+  focus, cover it.
+- The browser runs one live reload at a time; notices arriving meanwhile cause one more.
+- The API sends a comment every 25 s to keep an idle stream open, and ends all streams on shutdown.
 - An approval shows on click and is rolled back if refused. A card being edited stays where it is,
   so the draft survives; saving over someone else’s review is still refused as `STALE_REVIEW`.
 - When a newer version becomes reviewable the page switches to it, and an unsaved draft on the old
   version is lost.
-- The web app opens the stream at `VITE_API_URL`, or `/api` without it. On Vercel, set it to the
-  API's public URL, so the stream does not pass through Vercel's rewrite, and list the web origin in
-  the API's `ALLOWED_ORIGINS`.
 - Like the rest of the API, the stream has no authentication and no connection limit. Over HTTP/1.1,
   such as local Compose, browsers allow about six connections per host, so many open tabs can stall.
 
@@ -237,8 +265,8 @@ sequenceDiagram
 | Response in the wrong shape | `failed` (`invalid_response`); raw response kept |
 | One unsupported value | That field is a gap; the version still succeeds |
 | Worker dies | Run is requeued when its lease expires; after 3 claims, `failed` (`worker_lost`) |
-| Redis down | Uploads still succeed; runs are enqueued when it returns |
-| Redis down | Saves succeed; other viewers catch up within 30 s or on focus |
+| Redis down | Uploads and reviews still save; runs are enqueued when it returns. Other viewers catch up on the next 30 s reload or on focus |
+| Event stream blocked or dropped | The browser reconnects and reloads; the 30 s reload covers a stream that stays down |
 | Redis flushed | The reconciler re-adds queued work from Postgres |
 | Database error during extraction | Not recorded as a failure; the lease expires and the run is retried |
 
@@ -259,14 +287,35 @@ sequenceDiagram
 Compose passes only the `GROQ_*`, `DEV_DASHBOARD` and port variables from `.env`. To change the timing values under
 Compose, add them to the `worker` service.
 
+### Hosting the web app apart from the API
+
+Compose serves everything from one origin, so it needs no extra settings. With a static web host
+and a separate API:
+
+```mermaid
+flowchart LR
+    B[Browser] -->|"/api/..."| H["Static host<br/>rewrites /api"]
+    H --> A[API]
+    B -->|"/events, direct (VITE_API_URL)"| A
+```
+
+1. Have the web host forward `/api/*` to the API, without the `/api` prefix.
+2. Build the web app with `VITE_API_URL` set to the API's public URL, so the long-lived stream does
+   not depend on the host's forwarding.
+3. Set the API's `ALLOWED_ORIGINS` to the web app's exact origin. Other origins cannot read the
+   stream and rely on the 30 s reload.
+4. Run the API and the worker from the same version, with the same Postgres and Redis.
+5. Run `prisma migrate deploy` before starting them.
+
 ## Security and production readiness
 
 | Area | Today |
 |---|---|
-| Exposure | Published ports bind to `127.0.0.1` |
+| Exposure | Compose binds published ports to `127.0.0.1`. A hosted API has no access control of its own |
+| Cross-origin | Only `/events` sends CORS headers, and only to `ALLOWED_ORIGINS` |
 | Input | Type allow-list, PDF signature check, 10 MB limit, schema validation |
 | Untrusted document text | The prompt says to ignore instructions in it; evidence checks block unsupported values. A document could still steer the model to a wrong real passage, so human review is the final check |
 | Secrets | API key read from the environment; never commit `.env` |
-| **Not production ready** | No authentication, reviewer identity or rate limiting; default database credentials; the image keeps development dependencies |
+| **Not production ready** | No authentication, reviewer identity, or rate or connection limits; Compose uses default database credentials; the image keeps development dependencies |
 
-See the README for [what comes next and the 10,000-document plan](../README.md#at-10000-documents).>
+See the README for [what comes next and the 10,000-document plan](../README.md#at-10000-documents).
